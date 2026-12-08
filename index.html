@@ -7,48 +7,90 @@
 <style>
   body { font-family: -apple-system, "PingFang SC", sans-serif; max-width: 560px; margin: 40px auto; padding: 0 16px; background: #f6f7fb; color: #222; }
   h1 { font-size: 24px; }
+  h2 { font-size: 18px; margin: 0 0 8px; }
   .card { background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
   .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
   .tabs button { flex: 1; background: #eee; color: #555; }
   .tabs button.active { background: #3ecf8e; color: #fff; }
-  label { display: block; font-size: 14px; color: #555; margin: 10px 0 4px; }
+  label { display: block; font-size: 14px; color: #555; margin: 12px 0 4px; }
   input { width: 100%; box-sizing: border-box; padding: 10px 12px; font-size: 16px; border: 1px solid #ccc; border-radius: 8px; }
   .row { display: flex; gap: 8px; }
   .row input { flex: 1; }
   button { padding: 10px 18px; font-size: 16px; border: 0; border-radius: 8px; background: #3ecf8e; color: #fff; cursor: pointer; }
-  button:disabled { opacity: .5; }
-  button.link { background: none; color: #888; padding: 4px 8px; font-size: 14px; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.link { background: none; color: #888; padding: 4px 0; font-size: 14px; }
   .full { width: 100%; margin-top: 16px; }
+  .hint { font-size: 13px; margin-top: 4px; min-height: 18px; color: #999; }
+  .meter { height: 6px; background: #eee; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+  .meter div { height: 100%; width: 0; transition: width .2s, background .2s; }
   .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; color: #555; }
-  #status, #authStatus { margin: 12px 0; font-size: 14px; color: #666; }
+  .msg { margin: 12px 0; font-size: 14px; color: #666; }
   .err { color: #c0392b !important; }
   .ok { color: #27ae60 !important; }
   ul { list-style: none; padding: 0; }
   li { background: #fff; padding: 12px 14px; border-radius: 8px; margin-bottom: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
   li b { color: #3ecf8e; margin-right: 6px; }
   li small { display: block; color: #999; margin-top: 4px; }
-  .hidden { display: none; }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
   <h1>📝 我的留言板</h1>
 
-  <!-- 登录 / 注册 -->
+  <!-- 登录 / 注册 / 忘记密码 -->
   <div id="authBox" class="card hidden">
-    <div class="tabs">
+    <div class="tabs" id="tabs">
       <button id="tabLogin" class="active">登录</button>
       <button id="tabSignup">注册</button>
     </div>
+    <h2 id="forgotTitle" class="hidden">找回密码</h2>
+    <p id="forgotTip" class="hint hidden">输入注册时用的邮箱，我们会发一封重置密码的邮件给你。</p>
+
     <div id="nickRow" class="hidden">
-      <label>昵称</label>
+      <label>昵称（2～20 个字）</label>
       <input id="nick" placeholder="大家看到的名字" maxlength="20">
+      <div id="nickHint" class="hint"></div>
     </div>
+
     <label>邮箱</label>
-    <input id="email" type="email" placeholder="you@example.com">
-    <label>密码（至少 6 位）</label>
-    <input id="password" type="password" placeholder="******">
+    <input id="email" type="email" placeholder="you@example.com" autocomplete="email">
+
+    <div id="pwRow">
+      <label>密码</label>
+      <input id="password" type="password" placeholder="至少 8 位，包含字母和数字" autocomplete="current-password">
+      <div id="meterWrap" class="hidden">
+        <div class="meter"><div id="meterBar"></div></div>
+        <div id="pwHint" class="hint"></div>
+      </div>
+    </div>
+
+    <div id="pw2Row" class="hidden">
+      <label>再输入一次密码</label>
+      <input id="password2" type="password" placeholder="和上面的密码一样" autocomplete="new-password">
+      <div id="pw2Hint" class="hint"></div>
+    </div>
+
     <button id="authBtn" class="full">登录</button>
-    <div id="authStatus"></div>
+    <div style="text-align:right">
+      <button id="forgotLink" class="link">忘记密码？</button>
+      <button id="backLink" class="link hidden">← 返回登录</button>
+    </div>
+    <div id="authStatus" class="msg"></div>
+    <button id="errForgot" class="full hidden" style="background:#fff;color:#3ecf8e;border:1px solid #3ecf8e">忘记密码？点这里找回 →</button>
+  </div>
+
+  <!-- 设置新密码（从重置邮件点进来时显示） -->
+  <div id="resetBox" class="card hidden">
+    <h2>设置新密码</h2>
+    <label>新密码</label>
+    <input id="newPw" type="password" placeholder="至少 8 位，包含字母和数字" autocomplete="new-password">
+    <div class="meter"><div id="newMeterBar"></div></div>
+    <div id="newPwHint" class="hint"></div>
+    <label>再输入一次新密码</label>
+    <input id="newPw2" type="password" autocomplete="new-password">
+    <div id="newPw2Hint" class="hint"></div>
+    <button id="resetBtn" class="full">保存新密码</button>
+    <div id="resetStatus" class="msg"></div>
   </div>
 
   <!-- 留言板（登录后才显示） -->
@@ -61,7 +103,7 @@
       <input id="msg" placeholder="写点什么..." maxlength="500">
       <button id="send">保存</button>
     </div>
-    <div id="status"></div>
+    <div id="status" class="msg"></div>
     <ul id="list"></ul>
   </div>
 
@@ -69,69 +111,187 @@
   <script src="config.js"></script>
   <script>
     const $ = id => document.getElementById(id);
+    const PAGE_URL = location.origin + location.pathname;
+    // 从"重置密码"邮件点进来时，网址里会带 type=recovery（要在创建客户端之前读）
+    let recovering = location.hash.includes('type=recovery');
     const db = supabase.createClient(window.SUPABASE_URL, window.SUPABASE_KEY);
-    let mode = 'login';
+    let mode = 'login';          // login / signup / forgot
     let currentUser = null;
+    let nickOk = false;
 
-    function show(el, text, cls) { el.textContent = text; el.className = cls || ''; }
+    function show(el, text, cls) { el.textContent = text; el.className = (el.className.includes('hint') ? 'hint ' : 'msg ') + (cls || ''); }
 
-    // 把常见的英文报错翻译成中文
+    // ---------- 常见英文报错翻译成中文 ----------
     function zh(msg) {
       if (/Invalid login credentials/i.test(msg)) return '邮箱或密码不对';
       if (/Email not confirmed/i.test(msg)) return '还没确认邮箱，请先去邮箱点确认链接';
       if (/already registered/i.test(msg)) return '这个邮箱已经注册过了，请直接登录';
-      if (/at least 6/i.test(msg)) return '密码至少要 6 位';
-      if (/rate limit/i.test(msg)) return '操作太频繁了，请过一会儿再试';
+      if (/Database error saving new user/i.test(msg)) return '这个昵称刚被别人用了，换一个吧';
+      if (/rate limit|security purposes/i.test(msg)) return '操作太频繁了，请过一会儿再试';
       if (/valid email|invalid format/i.test(msg)) return '邮箱格式不对';
+      if (/should be different/i.test(msg)) return '新密码不能和旧密码一样';
+      if (/weak|at least/i.test(msg)) return '密码太简单了，请换一个更复杂的';
       return msg;
     }
 
+    // ---------- 密码强度 ----------
+    function checkPw(pw) {
+      let score = 0;
+      if (pw.length >= 8) score++;
+      if (pw.length >= 12) score++;
+      if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
+      if (/\d/.test(pw)) score++;
+      if (/[^A-Za-z0-9]/.test(pw)) score++;
+      const valid = pw.length >= 8 && /[A-Za-z]/.test(pw) && /\d/.test(pw);
+      let label, color, width;
+      if (!pw) { label = ''; color = '#eee'; width = 0; }
+      else if (!valid) { label = '太弱：至少 8 位，并且要同时有字母和数字'; color = '#e74c3c'; width = 25; }
+      else if (score <= 2) { label = '一般：可以用，加上大小写或符号会更安全'; color = '#f39c12'; width = 55; }
+      else if (score <= 3) { label = '良好 👍'; color = '#3ecf8e'; width = 80; }
+      else { label = '很强 💪'; color = '#27ae60'; width = 100; }
+      return { valid, label, color, width };
+    }
+    function bindMeter(input, bar, hint) {
+      input.addEventListener('input', () => {
+        const r = checkPw(input.value);
+        bar.style.width = r.width + '%';
+        bar.style.background = r.color;
+        show(hint, r.label, r.valid ? 'ok' : (input.value ? 'err' : ''));
+      });
+    }
+    function bindConfirm(a, b, hint) {
+      const f = () => {
+        if (!b.value) return show(hint, '');
+        a.value === b.value ? show(hint, '✅ 两次密码一致', 'ok') : show(hint, '❌ 两次密码不一样', 'err');
+      };
+      a.addEventListener('input', f); b.addEventListener('input', f);
+    }
+    bindMeter($('password'), $('meterBar'), $('pwHint'));
+    bindConfirm($('password'), $('password2'), $('pw2Hint'));
+    bindMeter($('newPw'), $('newMeterBar'), $('newPwHint'));
+    bindConfirm($('newPw'), $('newPw2'), $('newPw2Hint'));
+
+    // ---------- 昵称是否重复 ----------
+    let nickTimer;
+    async function checkNick() {
+      const name = $('nick').value.trim();
+      nickOk = false;
+      if (!name) return show($('nickHint'), '');
+      if (name.length < 2) return show($('nickHint'), '❌ 昵称至少 2 个字', 'err');
+      show($('nickHint'), '检查中...');
+      const { data, error } = await db.rpc('nickname_available', { name });
+      if (name !== $('nick').value.trim()) return;  // 用户又改了，忽略旧结果
+      if (error) return show($('nickHint'), '❌ 无法检查昵称：' + error.message, 'err');
+      nickOk = data === true;
+      nickOk ? show($('nickHint'), '✅ 这个昵称可以用', 'ok') : show($('nickHint'), '❌ 这个昵称已经被别人用了', 'err');
+      return nickOk;
+    }
+    $('nick').addEventListener('input', () => { clearTimeout(nickTimer); nickTimer = setTimeout(checkNick, 400); });
+
+    // ---------- 切换 登录 / 注册 / 忘记密码 ----------
     function setMode(m) {
       mode = m;
+      $('tabs').classList.toggle('hidden', m === 'forgot');
+      $('forgotTitle').classList.toggle('hidden', m !== 'forgot');
+      $('forgotTip').classList.toggle('hidden', m !== 'forgot');
       $('tabLogin').classList.toggle('active', m === 'login');
       $('tabSignup').classList.toggle('active', m === 'signup');
-      $('nickRow').classList.toggle('hidden', m === 'login');
-      $('authBtn').textContent = m === 'login' ? '登录' : '注册';
+      $('nickRow').classList.toggle('hidden', m !== 'signup');
+      $('pwRow').classList.toggle('hidden', m === 'forgot');
+      $('meterWrap').classList.toggle('hidden', m !== 'signup');
+      $('pw2Row').classList.toggle('hidden', m !== 'signup');
+      $('forgotLink').classList.toggle('hidden', m !== 'login');
+      $('backLink').classList.toggle('hidden', m !== 'forgot');
+      $('password').autocomplete = m === 'signup' ? 'new-password' : 'current-password';
+      $('authBtn').textContent = { login: '登录', signup: '注册', forgot: '发送重置邮件' }[m];
       show($('authStatus'), '');
+      $('errForgot').classList.add('hidden');
     }
     $('tabLogin').onclick = () => setMode('login');
     $('tabSignup').onclick = () => setMode('signup');
+    $('forgotLink').onclick = () => setMode('forgot');
+    $('backLink').onclick = () => setMode('login');
+    $('errForgot').onclick = () => setMode('forgot');   // 邮箱会保留，直接点"发送重置邮件"就行
 
+    // ---------- 点主按钮 ----------
     $('authBtn').onclick = async () => {
       const email = $('email').value.trim();
       const password = $('password').value;
-      if (!email || !password) return show($('authStatus'), '请填写邮箱和密码', 'err');
-      $('authBtn').disabled = true;
+      const st = $('authStatus');
+      if (!email) return show(st, '请填写邮箱', 'err');
+
+      if (mode === 'forgot') {
+        $('authBtn').disabled = true;
+        const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: PAGE_URL });
+        $('authBtn').disabled = false;
+        if (error) return show(st, '❌ ' + zh(error.message), 'err');
+        return show(st, '✅ 如果这个邮箱注册过，重置邮件已经发出。请去邮箱点链接（也看看垃圾邮件）。', 'ok');
+      }
+
+      if (!password) return show(st, '请填写密码', 'err');
 
       if (mode === 'signup') {
-        const nickname = $('nick').value.trim() || email.split('@')[0];
+        const nickname = $('nick').value.trim();
+        if (!nickname) return show(st, '请填写昵称', 'err');
+        if (!checkPw(password).valid) return show(st, '❌ 密码太弱：至少 8 位，并且要同时有字母和数字', 'err');
+        if (password !== $('password2').value) return show(st, '❌ 两次输入的密码不一样', 'err');
+        $('authBtn').disabled = true;
+        if (!(await checkNick())) { $('authBtn').disabled = false; return show(st, '❌ 请换一个昵称', 'err'); }
         const { data, error } = await db.auth.signUp({
           email, password,
-          options: { data: { nickname }, emailRedirectTo: location.href.split('#')[0] }
+          options: { data: { nickname }, emailRedirectTo: PAGE_URL }
         });
-        if (error) show($('authStatus'), '❌ ' + zh(error.message), 'err');
-        else if (!data.session) show($('authStatus'), '✅ 注册成功！请打开邮箱，点确认链接后再回来登录。', 'ok');
-      } else {
-        const { error } = await db.auth.signInWithPassword({ email, password });
-        if (error) show($('authStatus'), '❌ ' + zh(error.message), 'err');
+        $('authBtn').disabled = false;
+        if (error) return show(st, '❌ ' + zh(error.message), 'err');
+        if (!data.session) show(st, '✅ 注册成功！请打开邮箱，点确认链接后再回来登录。', 'ok');
+        return;
       }
+
+      $('authBtn').disabled = true;
+      $('errForgot').classList.add('hidden');
+      const { error } = await db.auth.signInWithPassword({ email, password });
       $('authBtn').disabled = false;
+      if (error) {
+        show(st, '❌ ' + zh(error.message), 'err');
+        // 密码错了，直接给一个"找回密码"的按钮
+        if (/Invalid login credentials/i.test(error.message)) $('errForgot').classList.remove('hidden');
+      }
+    };
+
+    // ---------- 保存新密码 ----------
+    $('resetBtn').onclick = async () => {
+      const pw = $('newPw').value, st = $('resetStatus');
+      if (!checkPw(pw).valid) return show(st, '❌ 密码太弱：至少 8 位，并且要同时有字母和数字', 'err');
+      if (pw !== $('newPw2').value) return show(st, '❌ 两次输入的密码不一样', 'err');
+      $('resetBtn').disabled = true;
+      const { error } = await db.auth.updateUser({ password: pw });
+      $('resetBtn').disabled = false;
+      if (error) return show(st, '❌ ' + zh(error.message), 'err');
+      show(st, '✅ 新密码已保存！', 'ok');
+      setTimeout(() => { recovering = false; render(); }, 1200);
     };
 
     $('logout').onclick = () => db.auth.signOut();
 
-    // 登录状态变化时，切换显示的界面
-    db.auth.onAuthStateChange((_event, session) => {
-      currentUser = session ? session.user : null;
+    // ---------- 决定显示哪个界面 ----------
+    function render() {
+      $('resetBox').classList.toggle('hidden', !(recovering && currentUser));
       $('authBox').classList.toggle('hidden', !!currentUser);
-      $('appBox').classList.toggle('hidden', !currentUser);
-      if (currentUser) {
+      $('appBox').classList.toggle('hidden', !currentUser || recovering);
+      if (currentUser && !recovering) {
         const name = currentUser.user_metadata?.nickname || currentUser.email;
         $('hello').textContent = '👋 你好，' + name;
         setTimeout(load, 0);
       }
+    }
+    db.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') recovering = true;
+      currentUser = session ? session.user : null;
+      if (!currentUser) recovering = false;
+      render();
     });
 
+    // ---------- 留言 ----------
     async function load() {
       const { data, error } = await db.from('messages').select('*').order('created_at', { ascending: false });
       if (error) return show($('status'), '❌ 读取失败：' + error.message, 'err');
@@ -149,7 +309,6 @@
         $('list').appendChild(li);
       }
     }
-
     async function send() {
       const text = $('msg').value.trim();
       if (!text || !currentUser) return;
