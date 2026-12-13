@@ -118,6 +118,16 @@
     return { type: 'FeatureCollection', features };
   }
   function addFeaturedLayers() {
+    map.addSource('wide', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({ id: 'wide-dot', type: 'circle', source: 'wide', minzoom: 4, maxzoom: 11,
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 2, 8, 3.5, 10, 5], 'circle-color': SPOT_COLOR, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
+    map.addLayer({ id: 'wide-label', type: 'symbol', source: 'wide', minzoom: 9, maxzoom: 11,
+      layout: { 'text-field': ['get', Core.lang === 'ja' ? 'ja' : 'zh'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 0.8], 'text-anchor': 'top', 'text-optional': true },
+      paint: { 'text-color': '#3a3d48', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
+    map.on('click', 'wide-dot', e => { if (pickMode || !e.features.length) return; openPoiPopup(e.features[0], e.lngLat); });
+    map.on('mouseenter', 'wide-dot', () => { if (!pickMode) map.getCanvas().style.cursor = 'pointer'; });
+    map.on('mouseleave', 'wide-dot', () => { if (!pickMode) map.getCanvas().style.cursor = ''; });
+    loadSpotData();
     map.addSource('featured', { type: 'geojson', data: featuredGeo() });
     map.addLayer({ id: 'featured-halo', type: 'circle', source: 'featured', minzoom: 5.5,
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 6, 14, 11], 'circle-color': ['get', 'color'], 'circle-opacity': 0.18 } });
@@ -137,6 +147,7 @@
       if (map.getSource('featured')) map.getSource('featured').setData(featuredGeo());
       if (map.getLayer('featured-label')) map.setLayoutProperty('featured-label', 'text-field', ['get', Core.lang === 'ja' ? 'ja' : 'zh']);
       if (map.getLayer('spot-label')) map.setLayoutProperty('spot-label', 'text-field', poiName());
+      if (map.getLayer('wide-label')) map.setLayoutProperty('wide-label', 'text-field', ['get', Core.lang === 'ja' ? 'ja' : 'zh']);
     } catch (e) {}
   }
   let featuredVisible = true;
@@ -159,8 +170,11 @@
       if (map.getLayer('spot-dot')) map.setFilter('spot-dot', ['all', SPOT_FILTER, notHidden]);
       if (map.getLayer('worship-dot')) map.setLayoutProperty('worship-dot', 'visibility', hiddenCats.has('worship') ? 'none' : 'visible');
       if (map.getLayer('spot-label')) map.setFilter('spot-label', ['all', ['any', SPOT_FILTER, ['all', WORSHIP_FILTER, ['>=', ['zoom'], 16]]], notHidden]);
+      if (map.getLayer('wide-dot')) map.setFilter('wide-dot', notHidden);
+      if (map.getLayer('wide-label')) map.setFilter('wide-label', notHidden);
     } catch (e) {}
     setFeaturedVisible(featuredVisible);
+    wideVis();
     setTimeout(updateSpotList, 200);
   }
   document.querySelectorAll('#mapLegend [data-cat]').forEach(b => b.onclick = () => {
@@ -396,11 +410,26 @@
       });
       inView.sort((a, b) => (order[a.cls] ?? 9) - (order[b.cls] ?? 9) || a.rank - b.rank);
       inView = inView.slice(0, 120);
+    } else if (wideAll) {
+      const hide = new Set(hiddenClasses()), seen = new Set(featured.map(x => L(x.name)));
+      let bounds = null; try { bounds = map.getBounds(); } catch (e) {}
+      const order = { attraction: 0, castle: 1, museum: 2, zoo: 3, aquarium: 3, theme_park: 3, monument: 4, art_gallery: 5, theatre: 5, place_of_worship: 6 };
+      wideAll.features.forEach(f => {
+        const p = f.properties, c = f.geometry.coordinates;
+        if (hide.has(p.class)) return;
+        if (bounds && bounds.contains && !bounds.contains(c)) return;
+        const name = { zh: p.zh, ja: p.ja }; const key = L(name);
+        if (seen.has(key)) return; seen.add(key);
+        inView.push({ name, lat: +c[1].toFixed(5), lng: +c[0].toFixed(5), cls: p.class, rank: 99, f });
+      });
+      inView.sort((a, b) => (order[a.cls] ?? 9) - (order[b.cls] ?? 9));
+      inView = inView.slice(0, 150);
     }
     const all = featured.concat(inView);
     let html = '<h3 class="secTitle">' + t('spot.featuredHere') + '</h3>' + (featured.length ? featured.map((x, i) => spotItem(x, i)).join('') : '<p class="empty">—</p>');
     html += '<h3 class="secTitle">' + t('spot.inView', { n: inView.length }) + '</h3>';
-    html += inView.length ? inView.map((x, i) => spotItem(x, featured.length + i)).join('') + '<p class="fine">' + t('spot.moreInView') + '</p>' : '<p class="empty">' + t('spot.zoomMore') + '</p>';
+    html += inView.length ? inView.map((x, i) => spotItem(x, featured.length + i)).join('') + '<p class="fine">' + t('spot.moreInView') + '</p>'
+      : '<p class="empty">' + (wideLoading ? t('spot.loadingRegion') : t('spot.zoomMore')) + '</p>';
     $('spotList').innerHTML = html;
     bindSpotItems($('spotList'), all);
   }
@@ -461,6 +490,76 @@
     fitPoints(stops, 13);
   }
 
+  // ---- OpenStreetMap 查询（公共服务器偶尔会忙，依次尝试几个镜像）----
+  async function overpass(q, ms) {
+    const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
+      'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+    let lastErr;
+    for (const url of SERVERS) {
+      try {
+        const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), ms || 15000);
+        const res = await fetch(url, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return await res.json();
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('overpass');
+  }
+
+  // ---- 全日本知名景点数据（data/spots-*.csv，由 build-spots.sh 从 Wikidata 生成）----
+  // 缩小看地区时也能显示；放大到城市后由地图自带的详细景点接手
+  const SPOT_FILES = { museum: 'museum', castle: 'castle', worship: 'place_of_worship', fun: 'zoo', attraction: 'attraction' };
+  let wideAll = null, wideLoading = false;
+  function parseCSV(text) {
+    const rows = []; let row = [], cur = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+      else cur += c;
+    }
+    if (cur || row.length) { row.push(cur); rows.push(row); }
+    return rows;
+  }
+  async function loadSpotData() {
+    if (wideAll || wideLoading) return;
+    wideLoading = true;
+    const features = [], seen = new Set();
+    await Promise.all(Object.keys(SPOT_FILES).map(async f => {
+      try {
+        const res = await fetch('data/spots-' + f + '.csv', { cache: 'force-cache' });
+        if (!res.ok) return;
+        const rows = parseCSV(await res.text()); const h = rows.shift() || [];
+        const ix = k => h.indexOf(k);
+        const iI = ix('item'), iJ = ix('ja'), iZ = ix('zh'), iLa = ix('lat'), iLo = ix('lon');
+        rows.forEach(r => {
+          const lat = +r[iLa], lng = +r[iLo], ja = r[iJ];
+          if (!ja || !isFinite(lat) || !isFinite(lng) || seen.has(r[iI])) return;
+          seen.add(r[iI]);
+          features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] },
+            properties: { class: SPOT_FILES[f], name: ja, 'name:ja': ja, 'name:zh': r[iZ] || '', zh: r[iZ] || ja, ja } });
+        });
+      } catch (e) {}
+    }));
+    wideAll = { type: 'FeatureCollection', features };
+    wideLoading = false;
+    setWide(wideAll);
+    updateSpotList();
+  }
+  function setWide(data) {
+    if (mapReady && map.getSource('wide')) map.getSource('wide').setData(data || { type: 'FeatureCollection', features: [] });
+  }
+  // 看全日本时点太多：默认放大到地区才显示；如果用图例选了类别，就全日本都显示
+  function wideVis() {
+    if (!mapReady) return;
+    const v = map.getZoom() >= 6.3 || hiddenCats.size > 0;
+    ['wide-dot', 'wide-label'].forEach(id => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none'); });
+  }
+  map.on('zoomend', () => wideVis());
+
   // ================= 周边：餐厅 / 交通 / 住宿 =================
   const nearbyCache = {};
   let nearbyTab = 'food';
@@ -474,20 +573,7 @@
       'nwr' + a.replace('{r}', 1500) + '[railway=station];' +
       'nwr' + a.replace('{r}', 1500) + '[tourism~"^(hotel|hostel|guest_house|motel|apartment)$"];' +
       ');out center tags 300;';
-    // 公共服务器偶尔会忙，依次尝试几个镜像
-    const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
-      'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
-    let json = null, lastErr;
-    for (const url of SERVERS) {
-      try {
-        const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 15000);
-        const res = await fetch(url, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) });
-        clearTimeout(timer);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        json = await res.json(); break;
-      } catch (e) { lastErr = e; }
-    }
-    if (!json) throw lastErr || new Error('overpass');
+    const json = await overpass(q, 15000);
     const out = { food: [], transit: [], stay: [] };
     const seen = new Set();
     (json.elements || []).forEach(x => {
