@@ -16,12 +16,13 @@
 <div id="map"></div>
 <div id="pickHint" class="pickHint hidden"></div>
 <div class="mapLegend" id="mapLegend">
-  <span><i class="lgFeat"></i><span data-i18n="spot.featured"></span></span>
-  <span><i class="lgDot" style="background:#E84A3B"></i><span data-i18n="cat.attraction"></span></span>
-  <span><i class="lgDot" style="background:#7A5BA6"></i><span data-i18n="cat.museum"></span></span>
-  <span><i class="lgDot" style="background:#8D6E63"></i><span data-i18n="cat.history"></span></span>
-  <span><i class="lgDot" style="background:#D9822B"></i><span data-i18n="cat.worship"></span></span>
-  <span><i class="lgDot" style="background:#14A37F"></i><span data-i18n="cat.fun"></span></span>
+  <div class="lgTitle" data-i18n="spot.legendTip"></div>
+  <button data-cat="featured" class="on"><i class="lgFeat"></i><span data-i18n="spot.featured"></span></button>
+  <button data-cat="attraction" class="on"><i class="lgDot" style="background:#E84A3B"></i><span data-i18n="cat.attraction"></span></button>
+  <button data-cat="museum" class="on"><i class="lgDot" style="background:#7A5BA6"></i><span data-i18n="cat.museum"></span></button>
+  <button data-cat="history" class="on"><i class="lgDot" style="background:#8D6E63"></i><span data-i18n="cat.history"></span></button>
+  <button data-cat="worship" class="on"><i class="lgDot" style="background:#D9822B"></i><span data-i18n="cat.worship"></span></button>
+  <button data-cat="fun" class="on"><i class="lgDot" style="background:#14A37F"></i><span data-i18n="cat.fun"></span></button>
   <small id="zoomHint" data-i18n="spot.zoomHint"></small>
 </div>
 

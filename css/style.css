@@ -297,7 +297,10 @@ a { color: inherit; }
 /* ---------------- 景点图例 & 弹窗 ---------------- */
 .mapLegend { position: fixed; z-index: 5; right: 56px; bottom: 34px; display: flex; flex-wrap: wrap; gap: 6px 12px; max-width: 460px; justify-content: flex-end; align-items: center;
   background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); padding: 8px 14px; border-radius: 14px; box-shadow: var(--shadow); font-size: 12px; font-weight: 600; }
-.mapLegend > span { display: inline-flex; align-items: center; gap: 5px; }
+.mapLegend > button { display: inline-flex; align-items: center; gap: 5px; border: 1.5px solid transparent; background: none; padding: 4px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; color: var(--ink); transition: opacity .15s, background .15s; }
+.mapLegend > button:hover { background: #fff; border-color: var(--line); }
+.mapLegend > button:not(.on) { opacity: .4; text-decoration: line-through; }
+.lgTitle { width: 100%; text-align: right; font-size: 11px; color: var(--sub); font-weight: 500; }
 .lgDot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.08); display: inline-block; }
 .lgFeat { width: 14px; height: 14px; border-radius: 50%; background: var(--red); border: 2.5px solid #fff; box-shadow: 0 0 0 4px rgba(232,74,59,.2); display: inline-block; }
 .mapLegend small { width: 100%; text-align: right; color: var(--sub); font-weight: 500; }

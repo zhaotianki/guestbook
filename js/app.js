@@ -129,7 +129,7 @@
     map.on('click', 'featured-dot', e => { if (pickMode || !e.features.length) return; openFeaturedPopup(e.features[0]); });
     map.on('mouseenter', 'featured-dot', () => { if (!pickMode) map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', 'featured-dot', () => { if (!pickMode) map.getCanvas().style.cursor = ''; });
-    setFeaturedVisible(featuredVisible);
+    applyCatFilters();
   }
   function refreshSpots() {
     if (!mapReady) return;
@@ -143,8 +143,37 @@
   function setFeaturedVisible(v) {
     featuredVisible = v;
     if (!mapReady) return;
-    ['featured-halo', 'featured-dot', 'featured-label'].forEach(id => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none'); });
+    const show = v && !hiddenCats.has('featured');
+    ['featured-halo', 'featured-dot', 'featured-label'].forEach(id => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', show ? 'visible' : 'none'); });
   }
+
+  // ---- 图例：点一下显示 / 隐藏这一类景点 ----
+  const CAT_GROUPS = { attraction: ['attraction'], museum: ['museum', 'art_gallery', 'theatre'], history: ['castle', 'monument'], worship: ['place_of_worship'], fun: ['zoo', 'aquarium', 'theme_park'] };
+  const hiddenCats = new Set();
+  const hiddenClasses = () => [...hiddenCats].flatMap(c => CAT_GROUPS[c] || []);
+  function applyCatFilters() {
+    document.querySelectorAll('#mapLegend [data-cat]').forEach(b => b.classList.toggle('on', !hiddenCats.has(b.dataset.cat)));
+    if (!mapReady) return;
+    const notHidden = ['!', ['in', ['get', 'class'], ['literal', hiddenClasses()]]];
+    try {
+      if (map.getLayer('spot-dot')) map.setFilter('spot-dot', ['all', SPOT_FILTER, notHidden]);
+      if (map.getLayer('worship-dot')) map.setLayoutProperty('worship-dot', 'visibility', hiddenCats.has('worship') ? 'none' : 'visible');
+      if (map.getLayer('spot-label')) map.setFilter('spot-label', ['all', ['any', SPOT_FILTER, ['all', WORSHIP_FILTER, ['>=', ['zoom'], 16]]], notHidden]);
+    } catch (e) {}
+    setFeaturedVisible(featuredVisible);
+    setTimeout(updateSpotList, 200);
+  }
+  document.querySelectorAll('#mapLegend [data-cat]').forEach(b => b.onclick = () => {
+    const c = b.dataset.cat;
+    hiddenCats.has(c) ? hiddenCats.delete(c) : hiddenCats.add(c);
+    applyCatFilters();
+  });
+  // 双击某一类 = 只看这一类
+  document.querySelectorAll('#mapLegend [data-cat]').forEach(b => b.ondblclick = () => {
+    hiddenCats.clear();
+    Object.keys(CAT_GROUPS).concat('featured').forEach(c => { if (c !== b.dataset.cat) hiddenCats.add(c); });
+    applyCatFilters();
+  });
 
   // ---- 景点弹窗 ----
   let popup = null;
@@ -352,7 +381,7 @@
   }
   function updateSpotList() {
     if ($('v-region').classList.contains('hidden') || regionTab !== 'spots' || !curRegion) return;
-    const featured = regionFeatured(curRegion);
+    const featured = hiddenCats.has('featured') ? [] : regionFeatured(curRegion);
     let inView = [];
     if (mapReady && map.getZoom() >= 11) {
       let fs = [];
