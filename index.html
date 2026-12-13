@@ -73,6 +73,15 @@
   .stepper .on .bar { background: var(--brand); }
   .stepper .on .lbl { color: var(--ink); font-weight: 600; }
 
+  /* ===== 邮箱验证码 ===== */
+  #otpBox { margin-top: 18px; padding-top: 18px; border-top: 1px dashed var(--line); }
+  .otpNote { font-size: 14px; color: var(--sub); background: #f0fdf7; border: 1px solid #bbf7d0; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; line-height: 1.6; }
+  .otpNote b { color: var(--ink); }
+  .otpInput { font-size: 26px; letter-spacing: 10px; text-align: center; font-variant-numeric: tabular-nums; }
+  .otpLinks { display: flex; justify-content: space-between; margin-top: 6px; }
+  .verified { font-size: 13px; color: var(--ok); margin-top: 6px; }
+  input:disabled { background: #f9fafb; color: var(--sub); }
+
   /* ===== 密码规则 ===== */
   .rules { list-style: none; padding: 0; margin: 8px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 13px; color: var(--sub); }
   .rules li::before { content: "○ "; }
@@ -149,13 +158,29 @@
             <label for="suEmail">邮箱<em>*</em></label>
             <input id="suEmail" type="email" placeholder="name@company.com" autocomplete="email">
             <div class="hint" id="suEmailHint"></div>
+            <button class="link hidden" id="changeEmail2" type="button">换一个邮箱</button>
           </div>
           <div class="field">
             <label for="suPhone">手机号<em>*</em></label>
             <input id="suPhone" type="tel" placeholder="090-1234-5678" autocomplete="tel" inputmode="tel">
             <div class="hint" id="suPhoneHint"></div>
           </div>
-          <button class="btn" id="next1" disabled>下一步</button>
+          <button class="btn" id="next1" disabled>发送验证码</button>
+
+          <!-- 邮箱验证码 -->
+          <div id="otpBox" class="hidden">
+            <div class="otpNote">我们已向 <b id="otpEmail"></b> 发送了验证码，请查看邮箱（也看看垃圾邮件）。</div>
+            <div class="field">
+              <label for="otp">邮箱验证码<em>*</em></label>
+              <input id="otp" class="otpInput" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="······">
+              <div class="hint" id="otpHint"></div>
+            </div>
+            <button class="btn" id="verifyBtn" disabled>验证并继续</button>
+            <div class="otpLinks">
+              <button class="link" id="resendBtn" type="button" disabled>重新发送</button>
+              <button class="link" id="changeEmail" type="button">换一个邮箱</button>
+            </div>
+          </div>
         </div>
 
         <!-- 第 2 步：公司 + 姓名 + 片假名 + 昵称 -->
@@ -299,7 +324,12 @@
     if (/Invalid login credentials/i.test(msg)) return '邮箱或密码不对';
     if (/Email not confirmed/i.test(msg)) return '还没确认邮箱，请先去邮箱点确认链接';
     if (/already registered/i.test(msg)) return '这个邮箱已经注册过了，请直接登录';
-    if (/Database error saving new user/i.test(msg)) return '邮箱、手机号或昵称刚被别人用了，请返回修改';
+    if (/Database error saving new user/i.test(msg)) return '注册失败，请稍后再试';
+    if (/NICK_TAKEN/.test(msg)) return '这个昵称刚被别人用了，请返回第 2 步修改';
+    if (/PHONE_TAKEN/.test(msg)) return '这个手机号已经注册过了，请返回第 1 步修改';
+    if (/BAD_INPUT/.test(msg)) return '有信息填写不完整或格式不对，请返回检查';
+    if (/expired|invalid.*token|token.*invalid|otp/i.test(msg)) return '验证码不对或已经过期，请重新输入或重新发送';
+    if (/Signups not allowed/i.test(msg)) return '网站暂时没有开放注册';
     if (/rate limit|security purposes/i.test(msg)) return '操作太频繁了，请过一会儿再试';
     if (/valid email|invalid format/i.test(msg)) return '邮箱格式不对';
     if (/should be different/i.test(msg)) return '新密码不能和旧密码一样';
@@ -391,7 +421,74 @@
   }
   $('suEmail').addEventListener('input', debounce(checkEmail, 450));
   $('suPhone').addEventListener('input', debounce(checkPhone, 450));
-  $('next1').onclick = () => goStep(2);
+
+  // ----- 邮箱验证码 -----
+  let emailVerified = false, cooldownTimer = null;
+
+  function startCooldown(sec) {
+    clearInterval(cooldownTimer);
+    const b = $('resendBtn'); b.disabled = true;
+    const tick = () => { b.textContent = '重新发送（' + sec + ' 秒）'; if (sec-- <= 0) { clearInterval(cooldownTimer); b.disabled = false; b.textContent = '重新发送'; } };
+    tick(); cooldownTimer = setInterval(tick, 1000);
+  }
+  async function sendCode(btn) {
+    const email = $('suEmail').value.trim();
+    return busy(btn, '发送中...', async () => {
+      const { error } = await db.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: PAGE_URL } });
+      if (error) {
+        const m = /after (\d+) seconds/.exec(error.message);
+        if (m) startCooldown(+m[1]);
+        return hint($('signupMsg'), '❌ ' + zh(error.message), 'err');
+      }
+      hint($('signupMsg'), '');
+      $('otpEmail').textContent = email;
+      $('suEmail').disabled = true; $('suPhone').disabled = true;
+      $('next1').classList.add('hidden');
+      $('otpBox').classList.remove('hidden');
+      $('otp').value = ''; $('verifyBtn').disabled = true; hint($('otpHint'), '');
+      setTimeout(() => $('otp').focus(), 0);
+      startCooldown(60);
+    });
+  }
+  // 邮箱验证通过（或者刷新页面时已经验证过）后的样子
+  function setVerified(email) {
+    emailVerified = true;
+    $('suEmail').value = email; $('suEmail').disabled = true; mark($('suEmail'), 'good');
+    hint($('suEmailHint'), '✓ 邮箱已验证', 'ok');
+    $('changeEmail2').classList.remove('hidden');
+    $('suPhone').disabled = false;
+    ok1.email = true;
+    $('otpBox').classList.add('hidden');
+    $('next1').classList.remove('hidden'); $('next1').textContent = '下一步';
+    refresh1();
+  }
+  async function resetEmail() {
+    if (currentUser) await db.auth.signOut();
+    emailVerified = false; clearInterval(cooldownTimer);
+    $('suEmail').disabled = false; $('suPhone').disabled = false;
+    $('changeEmail2').classList.add('hidden');
+    $('otpBox').classList.add('hidden');
+    $('next1').classList.remove('hidden'); $('next1').textContent = '发送验证码';
+    hint($('signupMsg'), '');
+    checkEmail(); $('suEmail').focus();
+  }
+
+  $('next1').onclick = () => emailVerified ? goStep(2) : sendCode($('next1'));
+  $('resendBtn').onclick = () => sendCode($('resendBtn'));
+  $('changeEmail').onclick = resetEmail;
+  $('changeEmail2').onclick = resetEmail;
+  $('otp').addEventListener('input', () => {
+    const v = $('otp').value.replace(/\D/g, ''); $('otp').value = v;
+    $('verifyBtn').disabled = v.length < 6; hint($('otpHint'), ''); mark($('otp'));
+  });
+  $('otp').addEventListener('keydown', e => { if (e.key === 'Enter' && !$('verifyBtn').disabled) $('verifyBtn').click(); });
+  $('verifyBtn').onclick = () => busy($('verifyBtn'), '验证中...', async () => {
+    const email = $('suEmail').value.trim(), token = $('otp').value.trim();
+    const { error } = await db.auth.verifyOtp({ email, token, type: 'email' });
+    if (error) { mark($('otp'), 'bad'); return hint($('otpHint'), '❌ ' + zh(error.message), 'err'); }
+    setVerified(email);
+    goStep(2);
+  });
 
   // ----- 第 2 步：公司 + 姓名 + 片假名 + 昵称 -----
   const ok2 = { company: false, name: false, kana: false, nick: false };
@@ -485,7 +582,7 @@
   $('back3').onclick = () => goStep(2);
 
   $('signupBtn').onclick = () => busy($('signupBtn'), '注册中...', async () => {
-    const email = $('suEmail').value.trim();
+    if (!currentUser) { goStep(1); return hint($('signupMsg'), '请先完成邮箱验证', 'err'); }
     const meta = {
       nickname: $('nick').value.trim(),
       company_name: $('company').value.trim(),
@@ -495,12 +592,19 @@
       first_name_kana: $('firstKana').value.trim(),
       phone: normPhone($('suPhone').value.trim())
     };
-    const { data, error } = await db.auth.signUp({ email, password: $('pw').value, options: { data: meta, emailRedirectTo: PAGE_URL } });
-    if (error) return hint($('signupMsg'), '❌ ' + zh(error.message), 'err');
-    if (!data.session) {
-      $('step3').classList.add('hidden');
-      hint($('signupMsg'), '🎉 注册成功！我们给 ' + email + ' 发了一封确认邮件，点里面的链接后就可以登录了。', 'ok');
-    }
+    // 1. 把资料存进数据库（昵称、手机号是否重复由数据库最终把关）
+    const { error: e1 } = await db.rpc('complete_profile', {
+      p_company: meta.company_name, p_last: meta.last_name, p_first: meta.first_name,
+      p_last_kana: meta.last_name_kana, p_first_kana: meta.first_name_kana,
+      p_phone: meta.phone, p_nickname: meta.nickname
+    });
+    if (e1) return hint($('signupMsg'), '❌ ' + zh(e1.message), 'err');
+    // 2. 设置密码，并标记"注册完成"
+    const { error: e2 } = await db.auth.updateUser({ password: $('pw').value, data: { ...meta, signup_done: true } });
+    if (e2) return hint($('signupMsg'), '❌ ' + zh(e2.message), 'err');
+    hint($('signupMsg'), '🎉 注册成功！', 'ok');
+    const { data } = await db.auth.getUser();
+    if (data && data.user) { currentUser = data.user; render(); }
   });
   $('pw2').addEventListener('keydown', e => { if (e.key === 'Enter' && !$('signupBtn').disabled) $('signupBtn').click(); });
 
@@ -516,13 +620,22 @@
 
   // ---------- 决定显示哪个界面 ----------
   function render() {
-    const inApp = !!currentUser && !recovering;
+    const m = (currentUser && currentUser.user_metadata) || {};
+    const done = !!m.nickname;   // 有昵称 = 注册资料已经填完
+    const inApp = !!currentUser && !recovering && done;
     $('authShell').classList.toggle('hidden', inApp);
     $('appView').classList.toggle('hidden', !inApp);
     if (recovering && currentUser) view('resetView');
-    else if (!currentUser && !$('resetView').classList.contains('hidden')) view('loginView');
+    else if (currentUser && !done) {
+      // 邮箱已验证、但资料还没填完：继续注册
+      if ($('signupView').classList.contains('hidden')) view('signupView');
+      if (!emailVerified) setVerified(currentUser.email);
+    }
+    else if (!currentUser) {
+      if (emailVerified) resetEmail();
+      if (!$('resetView').classList.contains('hidden')) view('loginView');
+    }
     if (inApp) {
-      const m = currentUser.user_metadata || {};
       $('hello').textContent = '👋 ' + (m.nickname || currentUser.email);
       setTimeout(load, 0);
     }
