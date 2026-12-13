@@ -1,0 +1,560 @@
+// =====================================================================
+// 旅游地图主程序：地图、地区、行程、周边、我的行程、管理后台
+// =====================================================================
+(function () {
+  const { $, t, L, esc, hint, busy, toast, km, gmapsPlace, gmapsRoute, db, store } = Core;
+  const REGIONS = window.REGIONS;
+  const regionById = id => REGIONS.find(r => r.id === id) || REGIONS[0];
+  const DAY_COLORS = ['#E84A3B', '#2F6FED', '#14A37F', '#D9822B', '#8E44AD', '#C2185B', '#00897B'];
+  const JAPAN = [[127.5, 30.0], [146.2, 45.7]];
+  const isMobile = () => window.innerWidth <= 860;
+
+  // ---------------- 状态 ----------------
+  let tours = window.SAMPLE_TOURS.slice();
+  let user = null, isAdmin = false;
+  let stack = [];                      // 面板的"返回"记录
+  let homeFilter = 'all', regionFilter = 'all';
+  let trip = loadDraft();
+  let curDay = 0;
+  let pickMode = null;                 // 'plan' 或 { admin: 序号 }
+  let adminTours = [], editing = null;
+
+  function loadDraft() {
+    try { const d = JSON.parse(store.get('tripDraft') || 'null'); if (d && Array.isArray(d.days) && d.days.length) return d; } catch (e) {}
+    return { id: null, title: '', days: [[]], dirty: false };
+  }
+  function saveDraft() { store.set('tripDraft', JSON.stringify(trip)); }
+
+  // ================= 地图 =================
+  const map = new maplibregl.Map({
+    container: 'map',
+    style: 'https://tiles.openfreemap.org/styles/positron',
+    bounds: JAPAN,
+    fitBoundsOptions: { padding: pad() },
+    attributionControl: { compact: true },
+    maxBounds: [[115, 18], [160, 52]]
+  });
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+
+  function pad() {
+    if (isMobile()) return { top: 80, left: 30, right: 30, bottom: Math.round(window.innerHeight * 0.5) };
+    return { top: 100, left: 480, right: 60, bottom: 60 };
+  }
+  function fit(bounds, maxZoom) {
+    try { map.fitBounds(bounds, { padding: pad(), maxZoom: maxZoom || 14, duration: 900 }); } catch (e) {}
+  }
+  function fitPoints(pts, maxZoom) {
+    if (!pts.length) return;
+    if (pts.length === 1) return map.flyTo({ center: [pts[0].lng, pts[0].lat], zoom: maxZoom || 14, padding: pad(), duration: 900 });
+    const b = new maplibregl.LngLatBounds();
+    pts.forEach(p => b.extend([p.lng, p.lat]));
+    fit(b, maxZoom);
+  }
+
+  // ---- 标记分组 ----
+  const groups = { regions: [], tours: [], stops: [], nearby: [], plan: [] };
+  function clear(g) { groups[g].forEach(m => m.remove()); groups[g] = []; }
+  function addMarker(g, el, lng, lat, anchor) {
+    const m = new maplibregl.Marker({ element: el, anchor: anchor || 'center' }).setLngLat([lng, lat]).addTo(map);
+    groups[g].push(m); return m;
+  }
+  function el(cls, html) { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; }
+
+  // ---- 路线线条 ----
+  let mapReady = false, pendingRoute = null;
+  map.on('load', () => {
+    mapReady = true;
+    map.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({ id: 'route-glow', type: 'line', source: 'route', paint: { 'line-color': ['get', 'color'], 'line-width': 10, 'line-opacity': 0.15 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
+    map.addLayer({ id: 'route-line', type: 'line', source: 'route', paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-opacity': ['get', 'opacity'], 'line-dasharray': [2, 1.5] }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
+    if (pendingRoute) setRoute(pendingRoute);
+  });
+  function setRoute(lines) {   // lines: [{ pts:[{lat,lng}], color, opacity }]
+    const data = { type: 'FeatureCollection', features: lines.filter(l => l.pts.length > 1).map(l => ({ type: 'Feature', properties: { color: l.color, opacity: l.opacity == null ? 0.9 : l.opacity }, geometry: { type: 'LineString', coordinates: l.pts.map(p => [p.lng, p.lat]) } })) };
+    if (!mapReady) { pendingRoute = lines; return; }
+    map.getSource('route').setData(data);
+  }
+
+  // 缩小时显示地区标签，放大后隐藏
+  const zoomClass = () => $('map').classList.toggle('zoomed', map.getZoom() > 6.3);
+  map.on('zoom', zoomClass);
+
+  // 点选模式：在地图上点一个位置
+  map.on('click', async e => {
+    if (!pickMode) return;
+    const { lng, lat } = e.lngLat;
+    const mode = pickMode; setPick(null);
+    if (mode === 'plan') {
+      const name = await reverseName(lat, lng);
+      addToPlan({ name, lat: +lat.toFixed(5), lng: +lng.toFixed(5), type: 'custom' });
+    } else if (mode && mode.admin != null) {
+      const row = $('adminForm').querySelector('[data-stop="' + mode.admin + '"]');
+      if (row) { row.querySelector('[name=lat]').value = lat.toFixed(5); row.querySelector('[name=lng]').value = lng.toFixed(5); }
+    }
+  });
+  function setPick(mode) {
+    pickMode = mode;
+    $('pickHint').textContent = t('plan.picking');
+    $('pickHint').classList.toggle('hidden', !mode);
+    map.getCanvas().style.cursor = mode ? 'crosshair' : '';
+  }
+  $('pickHint').onclick = () => setPick(null);
+
+  // ================= 面板导航 =================
+  const VIEWS = ['home', 'region', 'tour', 'nearby', 'planner', 'admin'];
+  function go(name, arg, push) {
+    if (push !== false && stack.length) { const top = stack[stack.length - 1]; if (top.name === name && top.arg === arg) push = false; }
+    if (push !== false) stack.push({ name, arg });
+    VIEWS.forEach(v => $('v-' + v).classList.toggle('hidden', v !== name));
+    document.querySelectorAll('.navBtn').forEach(b => b.classList.toggle('on', b.dataset.go === name || (name === 'region' && b.dataset.go === 'home') || (name === 'tour' && b.dataset.go === 'tours')));
+    $('panelBody').scrollTop = 0;
+    $('panel').classList.remove('min');
+    if (name !== 'nearby') clear('nearby');
+    if (name !== 'planner') clear('plan');
+    if (name !== 'tour') clear('stops');
+    ({ home: viewHome, region: viewRegion, tour: viewTour, nearby: viewNearby, planner: viewPlanner, admin: viewAdmin })[name](arg);
+  }
+  function back() { stack.pop(); const p = stack.pop() || { name: 'home' }; go(p.name, p.arg); }
+  document.querySelectorAll('[data-back]').forEach(b => b.onclick = back);
+  document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
+    $('userMenu').classList.add('hidden');
+    const g = b.dataset.go;
+    if (g === 'tours') { homeFilter = 'all'; go('home'); setTimeout(() => $('homeTours').scrollIntoView({ behavior: 'smooth' }), 50); }
+    else go(g);
+  }));
+  $('brandLink').onclick = e => { e.preventDefault(); stack = []; go('home'); };
+  $('grip').onclick = () => $('panel').classList.toggle('min');
+
+  // ================= 通用卡片 =================
+  function tourMeta(tr) {
+    return esc(L(regionById(tr.region).name)) + ' · ' + t('common.days', { n: tr.days }) + ' · ' + t('common.stops', { n: (tr.stops || []).length });
+  }
+  function tourCard(tr) {
+    const r = regionById(tr.region);
+    return '<button class="card" data-tour="' + esc(tr.id) + '" style="--c:' + r.color + '">' +
+      '<span class="cardIcon">' + esc(tr.emoji || '📍') + '</span>' +
+      '<span class="cardBody"><b>' + esc(L(tr.title)) + '</b><small>' + tourMeta(tr) + '</small><span class="cardSum">' + esc(L(tr.summary)) + '</span></span>' +
+      '<span class="cardDays">' + tr.days + '<i>' + (Core.lang === 'ja' ? '日' : '天') + '</i></span></button>';
+  }
+  function bindCards(root) { root.querySelectorAll('[data-tour]').forEach(b => b.onclick = () => go('tour', b.dataset.tour)); }
+  function filterChips(container, current, onPick) {
+    container.innerHTML = ['all', 'day', 'multi'].map(k => '<button class="chip' + (k === current ? ' on' : '') + '" data-f="' + k + '">' + t('filter.' + k) + '</button>').join('');
+    container.querySelectorAll('[data-f]').forEach(b => b.onclick = () => onPick(b.dataset.f));
+  }
+  const byFilter = f => tr => f === 'all' || (f === 'day' ? tr.days === 1 : tr.days > 1);
+
+  // 地图上：地区标签 + 行程图钉
+  function showRegionPins() {
+    clear('regions');
+    REGIONS.forEach(r => {
+      const n = tours.filter(tr => tr.region === r.id).length;
+      const e = el('regionPin', '<b>' + esc(L(r.name)) + '</b><small>' + r.en + (n ? ' · ' + n : '') + '</small>');
+      e.style.setProperty('--c', r.color);
+      e.onclick = ev => { ev.stopPropagation(); go('region', r.id); };
+      addMarker('regions', e, r.center[0], r.center[1]);
+    });
+    zoomClass();
+  }
+  function showTourPins(list) {
+    clear('tours');
+    list.forEach(tr => {
+      const s = (tr.stops || [])[0]; if (!s) return;
+      const e = el('tourPin', '<span>' + esc(tr.emoji || '📍') + '</span><b>' + esc(L(tr.title)) + '</b>');
+      e.style.setProperty('--c', regionById(tr.region).color);
+      e.onclick = ev => { ev.stopPropagation(); go('tour', tr.id); };
+      addMarker('tours', e, s.lng, s.lat, 'bottom');
+    });
+  }
+
+  // ================= 首页 =================
+  function viewHome() {
+    $('regionGrid').innerHTML = REGIONS.map(r => {
+      const n = tours.filter(tr => tr.region === r.id).length;
+      return '<button class="regionCard" data-region="' + r.id + '" style="--c:' + r.color + '"><span class="rk">' + esc(r.name.ja) + '</span><b>' + esc(L(r.name)) + '</b><small>' + r.en + '</small><i>' + n + '</i></button>';
+    }).join('');
+    $('regionGrid').querySelectorAll('[data-region]').forEach(b => b.onclick = () => go('region', b.dataset.region));
+    filterChips($('homeFilter'), homeFilter, f => { homeFilter = f; viewHome(); });
+    const list = tours.filter(byFilter(homeFilter));
+    $('homeTours').innerHTML = list.map(tourCard).join('');
+    bindCards($('homeTours'));
+    showRegionPins(); showTourPins(list); setRoute([]);
+    fit(JAPAN, 5);
+  }
+
+  // ================= 地区 =================
+  function viewRegion(id) {
+    const r = regionById(id);
+    const all = tours.filter(tr => tr.region === id);
+    $('regionHero').innerHTML = '<div class="bigKanji" style="--c:' + r.color + '">' + esc(r.name.ja) + '</div><div class="kicker">' + r.en + '</div><h2 class="h1">' + esc(L(r.name)) + '</h2><p class="lead">' + t('region.tours', { n: all.length }) + '</p>';
+    filterChips($('regionFilter'), regionFilter, f => { regionFilter = f; viewRegion(id); });
+    const list = all.filter(byFilter(regionFilter));
+    $('regionTours').innerHTML = list.length ? list.map(tourCard).join('') : '<p class="empty">' + t('region.none') + '</p>';
+    bindCards($('regionTours'));
+    showRegionPins(); showTourPins(all); setRoute([]);
+    fit(r.bounds, 9);
+  }
+
+  // ================= 行程详情 =================
+  function viewTour(id) {
+    const tr = tours.find(x => x.id === id);
+    if (!tr) return go('home', null, false);
+    const r = regionById(tr.region);
+    const days = Math.max(tr.days || 1, ...(tr.stops || []).map(s => s.day || 1));
+    let html = '<div class="tourHero" style="--c:' + r.color + '"><span class="tourEmoji">' + esc(tr.emoji || '📍') + '</span>' +
+      '<div><div class="kicker">' + tourMeta(tr) + '</div><h2 class="h1">' + esc(L(tr.title)) + '</h2></div></div>' +
+      '<p class="lead">' + esc(L(tr.summary)) + '</p>' +
+      '<div class="btnRow"><button class="primaryBtn" id="addAll">' + t('tour.addAll') + '</button>' +
+      '<a class="ghostBtn" target="_blank" rel="noopener" href="' + gmapsRoute(tr.stops || []) + '">' + t('tour.gmaps') + ' ↗</a></div>';
+    for (let d = 1; d <= days; d++) {
+      const stops = (tr.stops || []).map((s, i) => ({ s, i })).filter(x => (x.s.day || 1) === d);
+      if (!stops.length) continue;
+      if (days > 1) html += '<h3 class="dayHead" style="--c:' + DAY_COLORS[(d - 1) % DAY_COLORS.length] + '">' + t('common.day', { n: d }) + '</h3>';
+      html += '<ol class="timeline">' + stops.map(({ s, i }) => '<li style="--c:' + DAY_COLORS[(d - 1) % DAY_COLORS.length] + '">' +
+        '<span class="tlDot">' + (i + 1) + '</span><div class="tlBody">' +
+        '<div class="tlTop"><span class="time">' + esc(s.time || '') + '</span><span class="badge">' + t('type.' + (s.type || 'sight')) + '</span></div>' +
+        '<button class="tlName" data-fly="' + i + '">' + esc(L(s.name)) + '</button>' +
+        '<p>' + esc(L(s.note)) + '</p>' +
+        '<div class="tlBtns"><button class="mini" data-near="' + i + '">📍 ' + t('tour.nearby') + '</button><button class="mini" data-add="' + i + '">＋ ' + t('tour.add') + '</button></div>' +
+        '</div></li>').join('') + '</ol>';
+    }
+    const tips = tr.tips || {};
+    html += '<h3 class="secTitle">' + t('tour.tips') + '</h3><div class="tips">' +
+      [['food', '🍜'], ['stay', '🛏️'], ['transport', '🚃']].map(([k, ic]) => L(tips[k]) ? '<div class="tip"><span>' + ic + '</span><b>' + t('tips.' + k) + '</b><p>' + esc(L(tips[k])) + '</p></div>' : '').join('') + '</div>';
+    $('tourBody').innerHTML = html;
+
+    const stops = tr.stops || [];
+    $('addAll').onclick = () => {
+      if (trip.days.some(d => d.length) && trip.dirty !== false && !confirm(t('plan.confirmNew'))) return;
+      trip = { id: null, title: L(tr.title), days: [], dirty: true };
+      for (let d = 1; d <= days; d++) trip.days.push(stops.filter(s => (s.day || 1) === d).map(s => ({ name: s.name, lat: s.lat, lng: s.lng, type: s.type || 'sight' })));
+      if (!trip.days.length) trip.days = [[]];
+      curDay = 0; saveDraft(); go('planner');
+    };
+    $('tourBody').querySelectorAll('[data-fly]').forEach(b => b.onclick = () => { const s = stops[+b.dataset.fly]; map.flyTo({ center: [s.lng, s.lat], zoom: 15, padding: pad() }); });
+    $('tourBody').querySelectorAll('[data-near]').forEach(b => b.onclick = () => { const s = stops[+b.dataset.near]; go('nearby', { name: s.name, lat: s.lat, lng: s.lng }); });
+    $('tourBody').querySelectorAll('[data-add]').forEach(b => b.onclick = () => { const s = stops[+b.dataset.add]; addToPlan({ name: s.name, lat: s.lat, lng: s.lng, type: s.type || 'sight' }, true); });
+
+    // 地图：编号图钉 + 每天一条线
+    clear('tours'); clear('stops');
+    stops.forEach((s, i) => {
+      const e = el('stopPin', '<b>' + (i + 1) + '</b>');
+      e.style.setProperty('--c', DAY_COLORS[((s.day || 1) - 1) % DAY_COLORS.length]);
+      e.title = L(s.name);
+      e.onclick = ev => { ev.stopPropagation(); const li = $('tourBody').querySelector('[data-fly="' + i + '"]'); if (li) li.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+      addMarker('stops', e, s.lng, s.lat);
+    });
+    const lines = [];
+    for (let d = 1; d <= days; d++) lines.push({ pts: stops.filter(s => (s.day || 1) === d), color: DAY_COLORS[(d - 1) % DAY_COLORS.length] });
+    setRoute(lines);
+    fitPoints(stops, 13);
+  }
+
+  // ================= 周边：餐厅 / 交通 / 住宿 =================
+  const nearbyCache = {};
+  let nearbyTab = 'food';
+  async function fetchNearby(p) {
+    const key = p.lat.toFixed(4) + ',' + p.lng.toFixed(4);
+    if (nearbyCache[key]) return nearbyCache[key];
+    const a = '(around:{r},' + p.lat + ',' + p.lng + ')';
+    const q = '[out:json][timeout:25];(' +
+      'nwr' + a.replace('{r}', 700) + '[amenity~"^(restaurant|cafe|fast_food|izakaya|food_court)$"];' +
+      'node' + a.replace('{r}', 600) + '[highway=bus_stop];' +
+      'nwr' + a.replace('{r}', 1500) + '[railway=station];' +
+      'nwr' + a.replace('{r}', 1500) + '[tourism~"^(hotel|hostel|guest_house|motel|apartment)$"];' +
+      ');out center tags 300;';
+    const res = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q)
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const json = await res.json();
+    const out = { food: [], transit: [], stay: [] };
+    const seen = new Set();
+    (json.elements || []).forEach(x => {
+      const lat = x.lat != null ? x.lat : x.center && x.center.lat, lng = x.lon != null ? x.lon : x.center && x.center.lon;
+      if (lat == null) return;
+      const g = x.tags || {};
+      const cat = g.amenity ? 'food' : (g.tourism ? 'stay' : 'transit');
+      const name = { zh: g['name:zh'] || g['name:zh-Hans'] || g.name || g['name:en'] || '', ja: g['name:ja'] || g.name || g['name:en'] || '' };
+      const dedupe = cat + (name.ja || name.zh) ;
+      if (cat === 'transit' && seen.has(dedupe)) return; seen.add(dedupe);
+      let sub = '';
+      if (cat === 'transit') sub = g.railway === 'station' ? t('nearby.station') : t('nearby.bus');
+      if (cat === 'food') sub = (g.cuisine || g.amenity || '').replace(/_/g, ' ').replace(/;/g, ' / ');
+      if (cat === 'stay') sub = g.tourism;
+      out[cat].push({ name, lat, lng, sub, cat, d: km(p, { lat, lng }) });
+    });
+    Object.keys(out).forEach(k => { out[k].sort((a, b) => a.d - b.d); out[k] = out[k].slice(0, 40); });
+    nearbyCache[key] = out;
+    return out;
+  }
+  async function viewNearby(p) {
+    if (!p) return go('home', null, false);
+    $('nearbyPlace').textContent = L(p.name);
+    $('nearbyList').innerHTML = '<p class="empty">' + t('common.loading') + '</p>';
+    $('nearbyTabs').innerHTML = '';
+    clear('nearby');
+    const c = el('centerPin', '<span></span>'); addMarker('nearby', c, p.lng, p.lat);
+    map.flyTo({ center: [p.lng, p.lat], zoom: 15, padding: pad(), duration: 900 });
+    let data;
+    try { data = await fetchNearby(p); }
+    catch (e) { $('nearbyList').innerHTML = '<p class="empty err">' + t('nearby.error') + '</p>'; return; }
+    if ($('v-nearby').classList.contains('hidden')) return;
+    const draw = () => {
+      $('nearbyTabs').innerHTML = [['food', '🍜'], ['transit', '🚏'], ['stay', '🛏️']].map(([k, ic]) =>
+        '<button class="tab' + (k === nearbyTab ? ' on' : '') + '" data-tab="' + k + '">' + ic + ' ' + t('nearby.' + k) + ' <i>' + data[k].length + '</i></button>').join('');
+      $('nearbyTabs').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { nearbyTab = b.dataset.tab; draw(); });
+      const list = data[nearbyTab];
+      $('nearbyList').innerHTML = list.length ? list.map((x, i) => '<div class="nItem" data-i="' + i + '"><span class="nDot ' + x.cat + '"></span><div><b>' + esc(L(x.name) || '—') + '</b><small>' + esc(x.sub || '') + ' · ' + (x.d < 1 ? Math.round(x.d * 1000) + 'm' : x.d.toFixed(1) + 'km') + '</small></div>' +
+        '<a class="mini" target="_blank" rel="noopener" href="' + gmapsPlace(x) + '">' + t('nearby.open') + ' ↗</a>' +
+        '<button class="mini" data-addn="' + i + '">＋</button></div>').join('') : '<p class="empty">' + t('nearby.empty') + '</p>';
+      $('nearbyList').querySelectorAll('[data-addn]').forEach(b => b.onclick = e => { e.stopPropagation(); const x = list[+b.dataset.addn]; addToPlan({ name: x.name, lat: x.lat, lng: x.lng, type: x.cat === 'food' ? 'food' : x.cat === 'stay' ? 'stay' : 'custom' }, true); });
+      $('nearbyList').querySelectorAll('.nItem').forEach(row => row.onclick = () => { const x = list[+row.dataset.i]; map.flyTo({ center: [x.lng, x.lat], zoom: 17, padding: pad() }); });
+      // 地图
+      groups.nearby.slice(1).forEach(m => m.remove()); groups.nearby = groups.nearby.slice(0, 1);
+      list.forEach(x => { const e = el('nPin ' + x.cat, ''); e.title = L(x.name); addMarker('nearby', e, x.lng, x.lat); });
+    };
+    draw();
+  }
+
+  // ================= 我的行程 =================
+  function planPoints(d) { return (trip.days[d] || []); }
+  function addToPlan(item, stay) {
+    if (!trip.days[curDay]) curDay = 0;
+    trip.days[curDay].push(item); trip.dirty = true; saveDraft();
+    toast(t('tour.added', { n: curDay + 1 }));
+    if (!stay || !$('v-planner').classList.contains('hidden')) go('planner', null, $('v-planner').classList.contains('hidden'));
+  }
+  function viewPlanner() {
+    $('tripTitle').value = trip.title || '';
+    $('dayTabs').innerHTML = trip.days.map((d, i) => '<button class="tab' + (i === curDay ? ' on' : '') + '" data-day="' + i + '" style="--c:' + DAY_COLORS[i % DAY_COLORS.length] + '">' + t('common.day', { n: i + 1 }) + ' <i>' + d.length + '</i></button>').join('') +
+      '<button class="tab add" id="addDay">' + t('plan.addDay') + '</button>';
+    $('dayTabs').querySelectorAll('[data-day]').forEach(b => b.onclick = () => { curDay = +b.dataset.day; viewPlanner(); });
+    $('addDay').onclick = () => { trip.days.push([]); curDay = trip.days.length - 1; trip.dirty = true; saveDraft(); viewPlanner(); };
+    const items = planPoints(curDay);
+    $('planList').innerHTML = items.length ? items.map((s, i) => '<li style="--c:' + DAY_COLORS[curDay % DAY_COLORS.length] + '"><span class="tlDot">' + (i + 1) + '</span>' +
+      '<div class="pBody"><b data-fly="' + i + '">' + esc(L(s.name)) + '</b><small>' + t('type.' + (s.type || 'custom')) + (i ? ' · ' + km(items[i - 1], s).toFixed(1) + 'km' : '') + '</small></div>' +
+      '<div class="pBtns"><button class="mini" data-up="' + i + '" ' + (i ? '' : 'disabled') + '>▲</button><button class="mini" data-down="' + i + '" ' + (i < items.length - 1 ? '' : 'disabled') + '>▼</button>' +
+      '<button class="mini" data-near="' + i + '">📍</button><button class="mini danger" data-del="' + i + '">✕</button></div></li>').join('')
+      : '<p class="empty">' + t('plan.empty') + '</p>';
+    const list = $('planList');
+    const move = (i, j) => { const a = trip.days[curDay]; [a[i], a[j]] = [a[j], a[i]]; trip.dirty = true; saveDraft(); viewPlanner(); };
+    list.querySelectorAll('[data-up]').forEach(b => b.onclick = () => move(+b.dataset.up, +b.dataset.up - 1));
+    list.querySelectorAll('[data-down]').forEach(b => b.onclick = () => move(+b.dataset.down, +b.dataset.down + 1));
+    list.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { trip.days[curDay].splice(+b.dataset.del, 1); trip.dirty = true; saveDraft(); viewPlanner(); });
+    list.querySelectorAll('[data-near]').forEach(b => b.onclick = () => { const s = items[+b.dataset.near]; go('nearby', { name: s.name, lat: s.lat, lng: s.lng }); });
+    list.querySelectorAll('[data-fly]').forEach(b => b.onclick = () => { const s = items[+b.dataset.fly]; map.flyTo({ center: [s.lng, s.lat], zoom: 15, padding: pad() }); });
+    let dist = 0; items.forEach((s, i) => { if (i) dist += km(items[i - 1], s); });
+    $('planMeta').textContent = items.length > 1 ? t('plan.distance', { km: dist.toFixed(1) }) : '';
+    $('removeDay').classList.toggle('hidden', trip.days.length < 2);
+    hint($('planMsg'), '');
+    renderSaved();
+
+    // 地图：所有天的点，当前这一天高亮
+    clear('plan'); clear('tours'); clear('stops');
+    const lines = [];
+    trip.days.forEach((d, di) => {
+      const color = DAY_COLORS[di % DAY_COLORS.length];
+      d.forEach((s, i) => {
+        const e = el('stopPin' + (di === curDay ? '' : ' faded'), '<b>' + (i + 1) + '</b>');
+        e.style.setProperty('--c', color); e.title = L(s.name);
+        e.onclick = ev => { ev.stopPropagation(); curDay = di; viewPlanner(); };
+        addMarker('plan', e, s.lng, s.lat);
+      });
+      lines.push({ pts: d, color, opacity: di === curDay ? 0.95 : 0.3 });
+    });
+    setRoute(lines);
+    const pts = items.length ? items : trip.days.flat();
+    if (pts.length) fitPoints(pts, 14);
+  }
+  $('tripTitle').addEventListener('input', () => { trip.title = $('tripTitle').value; trip.dirty = true; saveDraft(); });
+  $('removeDay').onclick = () => { if (trip.days.length < 2) return; trip.days.splice(curDay, 1); curDay = Math.max(0, curDay - 1); trip.dirty = true; saveDraft(); viewPlanner(); };
+  $('newTrip').onclick = () => {
+    if (trip.dirty && trip.days.some(d => d.length) && !confirm(t('plan.confirmNew'))) return;
+    trip = { id: null, title: '', days: [[]], dirty: false }; curDay = 0; saveDraft(); viewPlanner();
+  };
+  $('navDay').onclick = () => { const pts = planPoints(curDay); if (pts.length) window.open(gmapsRoute(pts), '_blank', 'noopener'); };
+  $('pickBtn').onclick = () => setPick(pickMode ? null : 'plan');
+
+  // 搜索地点（按回车搜索；使用 OpenStreetMap 的 Nominatim）
+  async function searchPlace() {
+    const q = $('placeSearch').value.trim(); const box = $('searchResults');
+    if (q.length < 2) return box.classList.add('hidden');
+    box.classList.remove('hidden'); box.innerHTML = '<p class="empty">' + t('common.loading') + '</p>';
+    try {
+      const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=jp&accept-language=' + (Core.lang === 'ja' ? 'ja' : 'zh,ja') + '&q=' + encodeURIComponent(q);
+      const res = await fetch(url); const list = await res.json();
+      if (!list.length) { box.innerHTML = '<p class="empty">' + t('plan.noResult') + '</p>'; return; }
+      box.innerHTML = list.map((r, i) => '<button data-r="' + i + '"><b>' + esc(r.name || r.display_name.split(',')[0]) + '</b><small>' + esc(r.display_name) + '</small></button>').join('');
+      box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+        const r = list[+b.dataset.r];
+        addToPlan({ name: r.name || r.display_name.split(',')[0], lat: +(+r.lat).toFixed(5), lng: +(+r.lon).toFixed(5), type: 'custom' });
+        box.classList.add('hidden'); $('placeSearch').value = '';
+      });
+    } catch (e) { box.innerHTML = '<p class="empty err">' + t('nearby.error') + '</p>'; }
+  }
+  $('placeSearch').addEventListener('keydown', e => { if (e.key === 'Enter') searchPlace(); });
+  async function reverseName(lat, lng) {
+    try {
+      const res = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&lat=' + lat + '&lon=' + lng + '&accept-language=' + (Core.lang === 'ja' ? 'ja' : 'zh,ja'));
+      const j = await res.json();
+      return j.name || (j.address && (j.address.tourism || j.address.amenity || j.address.road || j.address.suburb)) || t('plan.pinned');
+    } catch (e) { return t('plan.pinned'); }
+  }
+
+  // 保存 / 读取（需要登录）
+  $('saveTrip').onclick = () => {
+    if (!user) { hint($('planMsg'), t('plan.loginToSave'), 'err'); return Auth.open('loginView'); }
+    return busy($('saveTrip'), t('auth.saving'), async () => {
+      const row = { title: trip.title || t('plan.untitled'), data: { days: trip.days }, updated_at: new Date().toISOString() };
+      const q = trip.id ? db.from('trips').update(row).eq('id', trip.id).select('id').single() : db.from('trips').insert(row).select('id').single();
+      const { data, error } = await q;
+      if (error) return hint($('planMsg'), '❌ ' + error.message, 'err');
+      trip.id = data.id; trip.dirty = false; saveDraft();
+      hint($('planMsg'), t('plan.saved'), 'ok'); renderSaved();
+    });
+  };
+  async function renderSaved() {
+    const box = $('savedTrips');
+    if (!user) { box.innerHTML = '<p class="empty"><a class="a" id="savedLogin">' + t('nav.login') + '</a> · ' + t('plan.loginToSave') + '</p>'; $('savedLogin').onclick = () => Auth.open('loginView'); return; }
+    const { data, error } = await db.from('trips').select('id,title,data,updated_at').order('updated_at', { ascending: false }).limit(30);
+    if (error) { box.innerHTML = '<p class="empty err">' + esc(error.message) + '</p>'; return; }
+    box.innerHTML = data.length ? data.map(r => '<div class="savedItem' + (r.id === trip.id ? ' on' : '') + '"><button data-load="' + r.id + '"><b>' + esc(r.title) + '</b><small>' + t('common.days', { n: (r.data.days || []).length }) + ' · ' + new Date(r.updated_at).toLocaleDateString() + '</small></button><button class="mini danger" data-rm="' + r.id + '">✕</button></div>').join('') : '<p class="empty">' + t('plan.noSaved') + '</p>';
+    box.querySelectorAll('[data-load]').forEach(b => b.onclick = () => {
+      const r = data.find(x => x.id === b.dataset.load);
+      if (trip.dirty && trip.days.some(d => d.length) && trip.id !== r.id && !confirm(t('plan.confirmNew'))) return;
+      trip = { id: r.id, title: r.title, days: (r.data.days && r.data.days.length) ? r.data.days : [[]], dirty: false };
+      curDay = 0; saveDraft(); viewPlanner();
+    });
+    box.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+      if (!confirm(t('plan.deleteTrip'))) return;
+      await db.from('trips').delete().eq('id', b.dataset.rm);
+      if (trip.id === b.dataset.rm) { trip.id = null; trip.dirty = true; saveDraft(); }
+      renderSaved();
+    });
+  }
+
+  // ================= 管理后台 =================
+  async function viewAdmin() {
+    if (!isAdmin) return go('home', null, false);
+    $('adminForm').classList.add('hidden'); $('adminList').classList.remove('hidden');
+    const { data, error } = await db.from('tours').select('*').order('sort', { ascending: true });
+    if (error) { hint($('adminMsg'), t('admin.noDb') + ' (' + error.message + ')', 'err'); $('adminList').innerHTML = ''; return; }
+    adminTours = data;
+    $('adminList').innerHTML = data.map(r => '<div class="adminRow"><span>' + esc(r.data.emoji || '📍') + '</span><div><b>' + esc(L(r.data.title)) + '</b><small>' + esc(r.id) + ' · ' + tourMeta(r.data) + ' · ' + (r.published ? t('admin.published') : t('admin.draft')) + '</small></div>' +
+      '<button class="mini" data-edit="' + esc(r.id) + '">' + t('admin.edit') + '</button><button class="mini danger" data-delt="' + esc(r.id) + '">✕</button></div>').join('') || '<p class="empty">—</p>';
+    $('adminList').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { const r = adminTours.find(x => x.id === b.dataset.edit); openEditor(r.data, r.published, true); });
+    $('adminList').querySelectorAll('[data-delt]').forEach(b => b.onclick = async () => {
+      if (!confirm(t('admin.confirmDel'))) return;
+      const { error } = await db.from('tours').delete().eq('id', b.dataset.delt);
+      if (error) return hint($('adminMsg'), '❌ ' + error.message, 'err');
+      await loadTours(); viewAdmin();
+    });
+  }
+  $('adminImport').onclick = () => busy($('adminImport'), t('common.loading'), async () => {
+    const rows = window.SAMPLE_TOURS.map((tr, i) => ({ id: tr.id, data: tr, published: true, sort: i * 10 }));
+    const { error } = await db.from('tours').upsert(rows);
+    if (error) return hint($('adminMsg'), '❌ ' + error.message, 'err');
+    hint($('adminMsg'), t('admin.imported', { n: rows.length }), 'ok');
+    await loadTours(); viewAdmin();
+  });
+  $('adminNew').onclick = () => openEditor({ id: '', region: 'kanto', days: 1, emoji: '📍', title: {}, summary: {}, stops: [], tips: {} }, false, false);
+
+  function openEditor(tr, published, existing) {
+    editing = JSON.parse(JSON.stringify(tr));
+    $('adminList').classList.add('hidden');
+    const f = $('adminForm'); f.classList.remove('hidden');
+    const v = (o, k) => esc((o || {})[k] || '');
+    const tips = editing.tips || {};
+    f.innerHTML =
+      '<div class="grid2"><label>' + t('admin.f.id') + '<input name="id" value="' + esc(editing.id) + '"' + (existing ? ' readonly' : '') + ' pattern="[a-z0-9-]+" required></label>' +
+      '<label>' + t('admin.f.emoji') + '<input name="emoji" value="' + esc(editing.emoji || '') + '" maxlength="4"></label></div>' +
+      '<div class="grid2"><label>' + t('admin.f.region') + '<select name="region">' + REGIONS.map(r => '<option value="' + r.id + '"' + (r.id === editing.region ? ' selected' : '') + '>' + esc(L(r.name)) + '</option>').join('') + '</select></label>' +
+      '<label>' + t('admin.f.days') + '<input name="days" type="number" min="1" max="14" value="' + (editing.days || 1) + '"></label></div>' +
+      '<label>' + t('admin.f.titleZh') + '<input name="title_zh" value="' + v(editing.title, 'zh') + '"></label>' +
+      '<label>' + t('admin.f.titleJa') + '<input name="title_ja" value="' + v(editing.title, 'ja') + '"></label>' +
+      '<label>' + t('admin.f.sumZh') + '<textarea name="sum_zh" rows="2">' + v(editing.summary, 'zh') + '</textarea></label>' +
+      '<label>' + t('admin.f.sumJa') + '<textarea name="sum_ja" rows="2">' + v(editing.summary, 'ja') + '</textarea></label>' +
+      '<h3 class="secTitle">' + t('admin.f.stops') + '</h3><div id="stopRows"></div>' +
+      '<button type="button" class="ghostBtn small" id="addStopRow">' + t('admin.f.addStop') + '</button>' +
+      '<h3 class="secTitle">' + t('tour.tips') + '</h3>' +
+      [['food', 'food'], ['stay', 'stay'], ['transport', 'tr']].map(([k, s]) => '<div class="grid2"><label>' + t('admin.f.' + s + 'Zh') + '<textarea name="' + k + '_zh" rows="2">' + v(tips[k], 'zh') + '</textarea></label><label>' + t('admin.f.' + s + 'Ja') + '<textarea name="' + k + '_ja" rows="2">' + v(tips[k], 'ja') + '</textarea></label></div>').join('') +
+      '<label class="check"><input type="checkbox" name="published"' + (published ? ' checked' : '') + '> ' + t('admin.f.publish') + '</label>' +
+      '<div class="btnRow"><button type="button" class="primaryBtn" id="adminSave">' + t('common.save') + '</button><button type="button" class="ghostBtn" id="adminCancel">' + t('common.cancel') + '</button></div>';
+    drawStopRows();
+    $('addStopRow').onclick = () => { readStopRows(); editing.stops.push({ day: 1, time: '', type: 'sight', name: {}, note: {}, lat: '', lng: '' }); drawStopRows(); };
+    $('adminCancel').onclick = () => viewAdmin();
+    $('adminSave').onclick = () => busy($('adminSave'), t('auth.saving'), saveEditor);
+    clear('stops'); setRoute([]);
+    fitPoints(editing.stops.filter(s => s.lat), 12);
+  }
+  function drawStopRows() {
+    const v = (o, k) => esc((o || {})[k] || '');
+    $('stopRows').innerHTML = editing.stops.map((s, i) => '<div class="stopRow" data-stop="' + i + '">' +
+      '<div class="grid4"><input name="day" type="number" min="1" value="' + (s.day || 1) + '" title="day"><input name="time" value="' + esc(s.time || '') + '" placeholder="09:00">' +
+      '<select name="type">' + ['sight', 'food', 'shop', 'stay'].map(k => '<option value="' + k + '"' + (k === s.type ? ' selected' : '') + '>' + t('type.' + k) + '</option>').join('') + '</select>' +
+      '<button type="button" class="mini danger" data-rmstop="' + i + '">✕</button></div>' +
+      '<div class="grid2"><input name="name_zh" placeholder="' + t('admin.stopNameZh') + '" value="' + v(s.name, 'zh') + '"><input name="name_ja" placeholder="' + t('admin.stopNameJa') + '" value="' + v(s.name, 'ja') + '"></div>' +
+      '<div class="grid2"><input name="note_zh" placeholder="' + t('admin.stopNoteZh') + '" value="' + v(s.note, 'zh') + '"><input name="note_ja" placeholder="' + t('admin.stopNoteJa') + '" value="' + v(s.note, 'ja') + '"></div>' +
+      '<div class="grid3"><input name="lat" placeholder="lat" value="' + esc(s.lat) + '"><input name="lng" placeholder="lng" value="' + esc(s.lng) + '"><button type="button" class="mini" data-pickstop="' + i + '">📍 ' + t('admin.f.pick') + '</button></div>' +
+      '</div>').join('');
+    $('stopRows').querySelectorAll('[data-rmstop]').forEach(b => b.onclick = () => { readStopRows(); editing.stops.splice(+b.dataset.rmstop, 1); drawStopRows(); });
+    $('stopRows').querySelectorAll('[data-pickstop]').forEach(b => b.onclick = () => { setPick({ admin: +b.dataset.pickstop }); if (isMobile()) $('panel').classList.add('min'); });
+  }
+  function readStopRows() {
+    editing.stops = [...$('stopRows').querySelectorAll('.stopRow')].map(row => {
+      const g = n => row.querySelector('[name=' + n + ']').value.trim();
+      return { day: +g('day') || 1, time: g('time'), type: g('type'), name: { zh: g('name_zh'), ja: g('name_ja') }, note: { zh: g('note_zh'), ja: g('note_ja') }, lat: +g('lat'), lng: +g('lng') };
+    });
+  }
+  async function saveEditor() {
+    readStopRows();
+    const f = $('adminForm'), g = n => (f.querySelector('[name=' + n + ']') || {}).value || '';
+    const id = g('id').trim().toLowerCase();
+    if (!/^[a-z0-9-]+$/.test(id)) return hint($('adminMsg'), '❌ ' + t('admin.f.id'), 'err');
+    const tr = {
+      id, region: g('region'), days: +g('days') || 1, emoji: g('emoji') || '📍',
+      title: { zh: g('title_zh'), ja: g('title_ja') }, summary: { zh: g('sum_zh'), ja: g('sum_ja') },
+      stops: editing.stops.filter(s => s.lat && s.lng && (s.name.zh || s.name.ja)),
+      tips: { food: { zh: g('food_zh'), ja: g('food_ja') }, stay: { zh: g('stay_zh'), ja: g('stay_ja') }, transport: { zh: g('transport_zh'), ja: g('transport_ja') } }
+    };
+    const old = adminTours.find(x => x.id === id);
+    const { error } = await db.from('tours').upsert({ id, data: tr, published: f.querySelector('[name=published]').checked, sort: old ? old.sort : 1000, updated_at: new Date().toISOString() });
+    if (error) return hint($('adminMsg'), '❌ ' + error.message, 'err');
+    hint($('adminMsg'), t('admin.saved'), 'ok');
+    await loadTours(); viewAdmin();
+  }
+
+  // ================= 数据加载 / 登录状态 =================
+  async function loadTours() {
+    try {
+      const { data, error } = await db.from('tours').select('id,data').order('sort', { ascending: true });
+      if (!error && data && data.length) tours = data.map(r => Object.assign({}, r.data, { id: r.id }));
+      else if (!error) tours = window.SAMPLE_TOURS.slice();
+    } catch (e) {}
+  }
+  Auth.onChange(async u => {
+    user = u;
+    $('guestBtns').classList.toggle('hidden', !!u);
+    $('userBox').classList.toggle('hidden', !u);
+    if (u) {
+      const nick = (u.user_metadata && u.user_metadata.nickname) || u.email;
+      $('userName').textContent = nick; $('avatar').textContent = nick.slice(0, 1).toUpperCase();
+      try { const { data } = await db.rpc('is_admin'); isAdmin = data === true; } catch (e) { isAdmin = false; }
+    } else isAdmin = false;
+    $('navAdmin').classList.toggle('hidden', !isAdmin); $('menuAdmin').classList.toggle('hidden', !isAdmin); $('mNavAdmin').classList.toggle('hidden', !isAdmin);
+    if (!$('v-planner').classList.contains('hidden')) renderSaved();
+  });
+  $('userChip').onclick = e => { e.stopPropagation(); $('userMenu').classList.toggle('hidden'); };
+  document.addEventListener('click', () => $('userMenu').classList.add('hidden'));
+  $('logoutBtn').onclick = () => { Auth.signOut(); toast('👋'); };
+
+  // 语言切换后重画当前页面
+  document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => Core.setLang(b.dataset.lang));
+  Core.onLang(() => { const top = stack[stack.length - 1] || { name: 'home' }; go(top.name, top.arg, false); });
+
+  // ================= 启动 =================
+  document.querySelectorAll('.brandName').forEach(e => e.textContent = Core.BRAND);
+  Core.setLang(Core.lang);      // 这里会触发第一次画面
+  loadTours().then(() => { const top = stack[stack.length - 1] || { name: 'home' }; if (top.name === 'home' || top.name === 'region') go(top.name, top.arg, false); });
+  window.addEventListener('resize', Core.debounce(() => map.resize(), 200));
+})();
