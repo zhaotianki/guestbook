@@ -35,6 +35,7 @@
     maxBounds: [[115, 18], [160, 52]]
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+  try { map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false }), 'bottom-right'); } catch (e) {}
 
   function pad() {
     if (isMobile()) return { top: 80, left: 30, right: 30, bottom: Math.round(window.innerHeight * 0.5) };
@@ -297,17 +298,84 @@
   }
 
   // ================= 地区 =================
+  let regionTab = 'spots', curRegion = null;
   function viewRegion(id) {
-    const r = regionById(id);
+    const r = regionById(id); curRegion = id;
     const all = tours.filter(tr => tr.region === id);
     $('regionHero').innerHTML = '<div class="bigKanji" style="--c:' + r.color + '">' + esc(r.name.ja) + '</div><div class="kicker">' + r.en + '</div><h2 class="h1">' + esc(L(r.name)) + '</h2><p class="lead">' + t('region.tours', { n: all.length }) + '</p>';
+    $('regionTabs').querySelectorAll('[data-rtab]').forEach(b => {
+      b.classList.toggle('on', b.dataset.rtab === regionTab);
+      b.onclick = () => { regionTab = b.dataset.rtab; viewRegion(id); };
+    });
+    $('rPaneSpots').classList.toggle('hidden', regionTab !== 'spots');
+    $('rPaneTours').classList.toggle('hidden', regionTab !== 'tours');
+    // 行程
     filterChips($('regionFilter'), regionFilter, f => { regionFilter = f; viewRegion(id); });
     const list = all.filter(byFilter(regionFilter));
     $('regionTours').innerHTML = list.length ? list.map(tourCard).join('') : '<p class="empty">' + t('region.none') + '</p>';
     bindCards($('regionTours'));
+    // 城市快捷按钮
+    $('cityChips').innerHTML = (r.cities || []).map((c, i) => '<button class="chip" data-city="' + i + '">📍 ' + esc(L(c)) + '</button>').join('');
+    $('cityChips').querySelectorAll('[data-city]').forEach(b => b.onclick = () => {
+      const c = r.cities[+b.dataset.city];
+      map.flyTo({ center: c.c, zoom: 13.5, padding: pad(), duration: 1200 });
+    });
     showRegionPins(); showTourPins(all); setRoute([]);
     fit(r.bounds, 9);
+    updateSpotList();
   }
+
+  // 景点列表：精选景点 + 当前地图范围里能看到的所有景点（跟着地图移动更新）
+  function regionFeatured(id) {
+    const seen = {}, out = [];
+    tours.filter(tr => tr.region === id).forEach(tr => (tr.stops || []).forEach(s => {
+      const k = s.lat.toFixed(3) + ',' + s.lng.toFixed(3); if (seen[k]) return; seen[k] = 1;
+      out.push({ name: s.name, lat: s.lat, lng: s.lng, cls: 'featured', tour: tr }); }));
+    return out;
+  }
+  function spotItem(x, i) {
+    const color = x.cls === 'featured' ? regionById(x.tour.region).color : ({ attraction: '#E84A3B', museum: '#7A5BA6', art_gallery: '#7A5BA6', theatre: '#7A5BA6', castle: '#8D6E63', monument: '#8D6E63', place_of_worship: '#D9822B', zoo: '#14A37F', aquarium: '#14A37F', theme_park: '#14A37F' }[x.cls] || '#555');
+    const sub = x.cls === 'featured' ? '◉ ' + esc(L(x.tour.title)) : t(CAT[x.cls] || 'cat.attraction');
+    return '<div class="sItem" data-si="' + i + '"><span class="sDot' + (x.cls === 'featured' ? ' big' : '') + '" style="background:' + color + '"></span>' +
+      '<div><b>' + esc(L(x.name)) + '</b><small>' + sub + '</small></div>' +
+      '<button class="mini" data-snear="' + i + '" title="' + t('tour.nearby') + '">📍</button><button class="mini" data-sadd="' + i + '" title="' + t('tour.add') + '">＋</button></div>';
+  }
+  function bindSpotItems(root, arr) {
+    root.querySelectorAll('[data-si]').forEach(row => row.onclick = () => {
+      const x = arr[+row.dataset.si];
+      map.flyTo({ center: [x.lng, x.lat], zoom: Math.max(map.getZoom(), 15), padding: pad(), duration: 800 });
+      if (x.cls === 'featured') setTimeout(() => openFeaturedPopup({ properties: { zh: x.name.zh || L(x.name), ja: x.name.ja || L(x.name), tours: x.tour.id, type: 'sight' }, geometry: { coordinates: [x.lng, x.lat] } }), 850);
+      else if (x.f) setTimeout(() => openPoiPopup(x.f, [x.lng, x.lat]), 850);
+    });
+    root.querySelectorAll('[data-snear]').forEach(b => b.onclick = e => { e.stopPropagation(); const x = arr[+b.dataset.snear]; go('nearby', { name: x.name, lat: x.lat, lng: x.lng }); });
+    root.querySelectorAll('[data-sadd]').forEach(b => b.onclick = e => { e.stopPropagation(); const x = arr[+b.dataset.sadd]; addToPlan({ name: x.name, lat: x.lat, lng: x.lng, type: 'sight' }, true); });
+  }
+  function updateSpotList() {
+    if ($('v-region').classList.contains('hidden') || regionTab !== 'spots' || !curRegion) return;
+    const featured = regionFeatured(curRegion);
+    let inView = [];
+    if (mapReady && map.getZoom() >= 11) {
+      let fs = [];
+      try { fs = map.queryRenderedFeatures({ layers: ['spot-dot', 'worship-dot'].filter(l => map.getLayer(l)) }); } catch (e) {}
+      const seen = new Set(featured.map(x => L(x.name)));
+      const order = { attraction: 0, castle: 1, museum: 2, zoo: 3, aquarium: 3, theme_park: 3, monument: 4, art_gallery: 5, theatre: 5, place_of_worship: 6 };
+      fs.forEach(f => {
+        const p = f.properties, c = f.geometry.coordinates;
+        const name = { zh: p['name:zh-Hans'] || p['name:zh'] || p['name:ja'] || p.name, ja: p['name:ja'] || p.name };
+        const key = L(name); if (!key || seen.has(key)) return; seen.add(key);
+        inView.push({ name, lat: +c[1].toFixed(5), lng: +c[0].toFixed(5), cls: p.class, rank: p.rank || 99, f });
+      });
+      inView.sort((a, b) => (order[a.cls] ?? 9) - (order[b.cls] ?? 9) || a.rank - b.rank);
+      inView = inView.slice(0, 120);
+    }
+    const all = featured.concat(inView);
+    let html = '<h3 class="secTitle">' + t('spot.featuredHere') + '</h3>' + (featured.length ? featured.map((x, i) => spotItem(x, i)).join('') : '<p class="empty">—</p>');
+    html += '<h3 class="secTitle">' + t('spot.inView', { n: inView.length }) + '</h3>';
+    html += inView.length ? inView.map((x, i) => spotItem(x, featured.length + i)).join('') + '<p class="fine">' + t('spot.moreInView') + '</p>' : '<p class="empty">' + t('spot.zoomMore') + '</p>';
+    $('spotList').innerHTML = html;
+    bindSpotItems($('spotList'), all);
+  }
+  map.on('moveend', () => setTimeout(updateSpotList, 300));
 
   // ================= 行程详情 =================
   function viewTour(id) {

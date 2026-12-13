@@ -83,8 +83,19 @@
     <section class="view hidden" id="v-region">
       <button class="back" data-back data-i18n="common.back"></button>
       <div class="regionHero" id="regionHero"></div>
-      <div class="chips" id="regionFilter"></div>
-      <div class="cards" id="regionTours"></div>
+      <div class="segTabs" id="regionTabs">
+        <button data-rtab="spots" data-i18n="region.tabSpots"></button>
+        <button data-rtab="tours" data-i18n="region.tabTours"></button>
+      </div>
+      <div id="rPaneSpots">
+        <h3 class="secTitle" data-i18n="spot.cities"></h3>
+        <div class="chips" id="cityChips"></div>
+        <div id="spotList" class="spotList"></div>
+      </div>
+      <div id="rPaneTours" class="hidden">
+        <div class="chips" id="regionFilter"></div>
+        <div class="cards" id="regionTours"></div>
+      </div>
     </section>
 
     <!-- 行程详情 -->

@@ -5,6 +5,9 @@ window.I18N = {
   zh: {
     'spot.featured': '精选景点', 'spot.all': '景点', 'spot.zoomHint': '放大地图可以看到全部景点', 'spot.inTour': '收录在以下行程：',
     'cat.attraction': '名胜景点', 'cat.museum': '博物馆・美术馆', 'cat.history': '城堡・史迹', 'cat.worship': '寺庙・神社', 'cat.fun': '动物园・水族馆・乐园',
+    'region.tabSpots': '景点', 'region.tabTours': '行程', 'spot.cities': '去哪个城市看看？',
+    'spot.featuredHere': '精选景点', 'spot.inView': '地图上看到的景点（{n}）', 'spot.zoomMore': '点上面的城市，或者把地图放大，这里就会列出那一带的全部景点。',
+    'spot.moreInView': '移动或缩放地图，列表会跟着更新。', 'spot.locate': '我的位置',
     'brand.sub': '旅路 · 日本',
     'nav.explore': '探索', 'nav.tours': '精选行程', 'nav.planner': '我的行程', 'nav.admin': '管理后台',
     'nav.login': '登录', 'nav.signup': '免费注册', 'nav.logout': '退出登录',
@@ -75,6 +78,9 @@ window.I18N = {
   ja: {
     'spot.featured': 'おすすめスポット', 'spot.all': '観光スポット', 'spot.zoomHint': '地図を拡大するとすべての観光スポットが表示されます', 'spot.inTour': '掲載プラン：',
     'cat.attraction': '観光名所', 'cat.museum': '博物館・美術館', 'cat.history': '城・史跡', 'cat.worship': '寺社', 'cat.fun': '動物園・水族館・テーマパーク',
+    'region.tabSpots': 'スポット', 'region.tabTours': 'プラン', 'spot.cities': 'どの街を見てみる？',
+    'spot.featuredHere': 'おすすめスポット', 'spot.inView': '地図に表示中のスポット（{n}）', 'spot.zoomMore': '上の街をタップするか地図を拡大すると、周辺のすべてのスポットが一覧表示されます。',
+    'spot.moreInView': '地図を動かすと一覧も更新されます。', 'spot.locate': '現在地',
     'brand.sub': '旅路 · 日本',
     'nav.explore': '探す', 'nav.tours': 'おすすめプラン', 'nav.planner': 'マイプラン', 'nav.admin': '管理画面',
     'nav.login': 'ログイン', 'nav.signup': '無料登録', 'nav.logout': 'ログアウト',
