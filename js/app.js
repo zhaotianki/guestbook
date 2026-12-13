@@ -64,11 +64,124 @@
   let mapReady = false, pendingRoute = null;
   map.on('load', () => {
     mapReady = true;
+    addSpotLayers();
     map.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addLayer({ id: 'route-glow', type: 'line', source: 'route', paint: { 'line-color': ['get', 'color'], 'line-width': 10, 'line-opacity': 0.15 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
     map.addLayer({ id: 'route-line', type: 'line', source: 'route', paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-opacity': ['get', 'opacity'], 'line-dasharray': [2, 1.5] }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
     if (pendingRoute) setRoute(pendingRoute);
+    addFeaturedLayers();
   });
+
+  // ================= 地图上的全部景点 =================
+  // 1) 所有景点：来自开放地图数据（放大后显示），类别：名胜、博物馆、城堡、寺社、动物园/水族馆/主题乐园等
+  // 2) 精选景点：所有行程里的地点（★，缩小时也显示）
+  const SPOT_CLASSES = ['attraction', 'museum', 'castle', 'monument', 'zoo', 'aquarium', 'theme_park', 'theatre'];
+  const SPOT_FILTER = ['all', ['has', 'name'], ['any',
+    ['in', ['get', 'class'], ['literal', SPOT_CLASSES]],
+    ['all', ['==', ['get', 'class'], 'art_gallery'], ['!=', ['get', 'subclass'], 'artwork']]]];
+  const WORSHIP_FILTER = ['all', ['has', 'name'], ['==', ['get', 'class'], 'place_of_worship']];
+  const SPOT_COLOR = ['match', ['get', 'class'],
+    'attraction', '#E84A3B', 'museum', '#7A5BA6', 'art_gallery', '#7A5BA6', 'theatre', '#7A5BA6',
+    'castle', '#8D6E63', 'monument', '#8D6E63', 'place_of_worship', '#D9822B',
+    'zoo', '#14A37F', 'aquarium', '#14A37F', 'theme_park', '#14A37F', '#555'];
+  const poiName = () => Core.lang === 'ja'
+    ? ['coalesce', ['get', 'name:ja'], ['get', 'name']]
+    : ['coalesce', ['get', 'name:zh-Hans'], ['get', 'name:zh'], ['get', 'name:ja'], ['get', 'name']];
+  function addSpotLayers() {
+    try {
+      const src = 'openmaptiles', sl = 'poi';
+      map.addLayer({ id: 'spot-dot', type: 'circle', source: src, 'source-layer': sl, minzoom: 11, filter: SPOT_FILTER,
+        paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 6], 'circle-color': SPOT_COLOR, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
+      map.addLayer({ id: 'worship-dot', type: 'circle', source: src, 'source-layer': sl, minzoom: 15, filter: WORSHIP_FILTER,
+        paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 3, 17, 5], 'circle-color': '#D9822B', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.2 } });
+      map.addLayer({ id: 'spot-label', type: 'symbol', source: src, 'source-layer': sl, minzoom: 13, filter: ['any', SPOT_FILTER, ['all', WORSHIP_FILTER, ['>=', ['zoom'], 16]]],
+        layout: { 'text-field': poiName(), 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-offset': [0, 0.9], 'text-anchor': 'top', 'text-max-width': 8, 'text-optional': true },
+        paint: { 'text-color': '#3a3d48', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
+      ['spot-dot', 'worship-dot'].forEach(id => {
+        map.on('click', id, e => { if (pickMode || !e.features.length) return; openPoiPopup(e.features[0], e.lngLat); });
+        map.on('mouseenter', id, () => { if (!pickMode) map.getCanvas().style.cursor = 'pointer'; });
+        map.on('mouseleave', id, () => { if (!pickMode) map.getCanvas().style.cursor = ''; });
+      });
+    } catch (e) { console.warn('spot layers', e); }
+  }
+  function featuredGeo() {
+    const seen = {}, features = [];
+    tours.forEach(tr => (tr.stops || []).forEach(s => {
+      if (!s.lat || !s.lng) return;
+      const key = s.lat.toFixed(3) + ',' + s.lng.toFixed(3);
+      if (seen[key]) { if (!seen[key].properties.tours.includes(tr.id)) seen[key].properties.tours += ',' + tr.id; return; }
+      const f = { type: 'Feature', geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
+        properties: { zh: (s.name && s.name.zh) || L(s.name), ja: (s.name && s.name.ja) || L(s.name), type: s.type || 'sight', tours: tr.id, color: regionById(tr.region).color } };
+      seen[key] = f; features.push(f);
+    }));
+    return { type: 'FeatureCollection', features };
+  }
+  function addFeaturedLayers() {
+    map.addSource('featured', { type: 'geojson', data: featuredGeo() });
+    map.addLayer({ id: 'featured-halo', type: 'circle', source: 'featured', minzoom: 5.5,
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 6, 14, 11], 'circle-color': ['get', 'color'], 'circle-opacity': 0.18 } });
+    map.addLayer({ id: 'featured-dot', type: 'circle', source: 'featured', minzoom: 5.5,
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 4, 14, 7], 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } });
+    map.addLayer({ id: 'featured-label', type: 'symbol', source: 'featured', minzoom: 9,
+      layout: { 'text-field': ['get', Core.lang === 'ja' ? 'ja' : 'zh'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true },
+      paint: { 'text-color': '#15161d', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
+    map.on('click', 'featured-dot', e => { if (pickMode || !e.features.length) return; openFeaturedPopup(e.features[0]); });
+    map.on('mouseenter', 'featured-dot', () => { if (!pickMode) map.getCanvas().style.cursor = 'pointer'; });
+    map.on('mouseleave', 'featured-dot', () => { if (!pickMode) map.getCanvas().style.cursor = ''; });
+    setFeaturedVisible(featuredVisible);
+  }
+  function refreshSpots() {
+    if (!mapReady) return;
+    try {
+      if (map.getSource('featured')) map.getSource('featured').setData(featuredGeo());
+      if (map.getLayer('featured-label')) map.setLayoutProperty('featured-label', 'text-field', ['get', Core.lang === 'ja' ? 'ja' : 'zh']);
+      if (map.getLayer('spot-label')) map.setLayoutProperty('spot-label', 'text-field', poiName());
+    } catch (e) {}
+  }
+  let featuredVisible = true;
+  function setFeaturedVisible(v) {
+    featuredVisible = v;
+    if (!mapReady) return;
+    ['featured-halo', 'featured-dot', 'featured-label'].forEach(id => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none'); });
+  }
+
+  // ---- 景点弹窗 ----
+  let popup = null;
+  function closePopup() { if (popup) { popup.remove(); popup = null; } }
+  const CAT = { attraction: 'cat.attraction', museum: 'cat.museum', art_gallery: 'cat.museum', theatre: 'cat.museum', castle: 'cat.history', monument: 'cat.history', place_of_worship: 'cat.worship', zoo: 'cat.fun', aquarium: 'cat.fun', theme_park: 'cat.fun' };
+  function showPopup(lngLat, html, bind) {
+    closePopup();
+    const node = document.createElement('div'); node.className = 'spotPop'; node.innerHTML = html;
+    bind(node);
+    popup = new maplibregl.Popup({ offset: 12, maxWidth: '280px', closeButton: true }).setLngLat(lngLat).setDOMContent(node).addTo(map);
+  }
+  function spotButtons(place) {
+    return '<div class="popBtns"><button class="mini" data-pop="near">📍 ' + t('tour.nearby') + '</button><button class="mini" data-pop="add">＋ ' + t('tour.add') + '</button>' +
+      '<a class="mini" target="_blank" rel="noopener" href="' + gmapsPlace(place) + '">Google ↗</a></div>';
+  }
+  function bindSpotButtons(node, place) {
+    node.querySelector('[data-pop=near]').onclick = () => { closePopup(); go('nearby', place); };
+    node.querySelector('[data-pop=add]').onclick = () => { addToPlan(place, true); };
+  }
+  function openPoiPopup(f, lngLat) {
+    const p = f.properties, c = f.geometry.coordinates;
+    const name = { zh: p['name:zh-Hans'] || p['name:zh'] || p['name:ja'] || p.name, ja: p['name:ja'] || p.name };
+    const place = { name, lat: +c[1].toFixed(5), lng: +c[0].toFixed(5), type: 'sight' };
+    showPopup(c, '<small class="spotCat">' + t(CAT[p.class] || 'cat.attraction') + '</small><b>' + esc(L(name)) + '</b>' + spotButtons(place), node => bindSpotButtons(node, place));
+  }
+  function openFeaturedPopup(f) {
+    const p = f.properties, c = f.geometry.coordinates;
+    const name = { zh: p.zh, ja: p.ja };
+    const place = { name, lat: c[1], lng: c[0], type: p.type };
+    const inTours = String(p.tours).split(',').map(id => tours.find(x => x.id === id)).filter(Boolean);
+    const html = '<small class="spotCat">◉ ' + t('spot.featured') + '</small><b>' + esc(L(name)) + '</b>' +
+      (inTours.length ? '<div class="popTours"><small>' + t('spot.inTour') + '</small>' + inTours.map(tr => '<button data-tour-pop="' + esc(tr.id) + '">' + esc(tr.emoji || '') + ' ' + esc(L(tr.title)) + ' →</button>').join('') + '</div>' : '') +
+      spotButtons(place);
+    showPopup(c, html, node => {
+      bindSpotButtons(node, place);
+      node.querySelectorAll('[data-tour-pop]').forEach(b => b.onclick = () => { closePopup(); go('tour', b.dataset.tourPop); });
+    });
+  }
   function setRoute(lines) {   // lines: [{ pts:[{lat,lng}], color, opacity }]
     const data = { type: 'FeatureCollection', features: lines.filter(l => l.pts.length > 1).map(l => ({ type: 'Feature', properties: { color: l.color, opacity: l.opacity == null ? 0.9 : l.opacity }, geometry: { type: 'LineString', coordinates: l.pts.map(p => [p.lng, p.lat]) } })) };
     if (!mapReady) { pendingRoute = lines; return; }
@@ -112,6 +225,8 @@
     if (name !== 'nearby') clear('nearby');
     if (name !== 'planner') clear('plan');
     if (name !== 'tour') clear('stops');
+    closePopup();
+    setFeaturedVisible(!(name === 'tour' || name === 'planner'));
     ({ home: viewHome, region: viewRegion, tour: viewTour, nearby: viewNearby, planner: viewPlanner, admin: viewAdmin })[name](arg);
   }
   function back() { stack.pop(); const p = stack.pop() || { name: 'home' }; go(p.name, p.arg); }
@@ -262,11 +377,20 @@
       'nwr' + a.replace('{r}', 1500) + '[railway=station];' +
       'nwr' + a.replace('{r}', 1500) + '[tourism~"^(hotel|hostel|guest_house|motel|apartment)$"];' +
       ');out center tags 300;';
-    const res = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q)
-    });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const json = await res.json();
+    // 公共服务器偶尔会忙，依次尝试几个镜像
+    const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
+      'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+    let json = null, lastErr;
+    for (const url of SERVERS) {
+      try {
+        const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 15000);
+        const res = await fetch(url, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        json = await res.json(); break;
+      } catch (e) { lastErr = e; }
+    }
+    if (!json) throw lastErr || new Error('overpass');
     const out = { food: [], transit: [], stay: [] };
     const seen = new Set();
     (json.elements || []).forEach(x => {
@@ -297,7 +421,10 @@
     map.flyTo({ center: [p.lng, p.lat], zoom: 15, padding: pad(), duration: 900 });
     let data;
     try { data = await fetchNearby(p); }
-    catch (e) { $('nearbyList').innerHTML = '<p class="empty err">' + t('nearby.error') + '</p>'; return; }
+    catch (e) {
+      $('nearbyList').innerHTML = '<p class="empty err">' + t('nearby.error') + '</p><button class="ghostBtn small" id="nearRetry">↻</button>';
+      $('nearRetry').onclick = () => viewNearby(p); return;
+    }
     if ($('v-nearby').classList.contains('hidden')) return;
     const draw = () => {
       $('nearbyTabs').innerHTML = [['food', '🍜'], ['transit', '🚏'], ['stay', '🛏️']].map(([k, ic]) =>
@@ -531,6 +658,7 @@
       if (!error && data && data.length) tours = data.map(r => Object.assign({}, r.data, { id: r.id }));
       else if (!error) tours = window.SAMPLE_TOURS.slice();
     } catch (e) {}
+    refreshSpots();
   }
   Auth.onChange(async u => {
     user = u;
@@ -550,7 +678,7 @@
 
   // 语言切换后重画当前页面
   document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => Core.setLang(b.dataset.lang));
-  Core.onLang(() => { const top = stack[stack.length - 1] || { name: 'home' }; go(top.name, top.arg, false); });
+  Core.onLang(() => { refreshSpots(); const top = stack[stack.length - 1] || { name: 'home' }; go(top.name, top.arg, false); });
 
   // ================= 启动 =================
   document.querySelectorAll('.brandName').forEach(e => e.textContent = Core.BRAND);

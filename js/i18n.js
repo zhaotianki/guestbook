@@ -3,6 +3,8 @@
 // =====================================================================
 window.I18N = {
   zh: {
+    'spot.featured': '精选景点', 'spot.all': '景点', 'spot.zoomHint': '放大地图可以看到全部景点', 'spot.inTour': '收录在以下行程：',
+    'cat.attraction': '名胜景点', 'cat.museum': '博物馆・美术馆', 'cat.history': '城堡・史迹', 'cat.worship': '寺庙・神社', 'cat.fun': '动物园・水族馆・乐园',
     'brand.sub': '旅路 · 日本',
     'nav.explore': '探索', 'nav.tours': '精选行程', 'nav.planner': '我的行程', 'nav.admin': '管理后台',
     'nav.login': '登录', 'nav.signup': '免费注册', 'nav.logout': '退出登录',
@@ -71,6 +73,8 @@ window.I18N = {
     'e.signupOff': '网站暂时没有开放注册', 'e.dbError': '注册失败，请稍后再试'
   },
   ja: {
+    'spot.featured': 'おすすめスポット', 'spot.all': '観光スポット', 'spot.zoomHint': '地図を拡大するとすべての観光スポットが表示されます', 'spot.inTour': '掲載プラン：',
+    'cat.attraction': '観光名所', 'cat.museum': '博物館・美術館', 'cat.history': '城・史跡', 'cat.worship': '寺社', 'cat.fun': '動物園・水族館・テーマパーク',
     'brand.sub': '旅路 · 日本',
     'nav.explore': '探す', 'nav.tours': 'おすすめプラン', 'nav.planner': 'マイプラン', 'nav.admin': '管理画面',
     'nav.login': 'ログイン', 'nav.signup': '無料登録', 'nav.logout': 'ログアウト',
