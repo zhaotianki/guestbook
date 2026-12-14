@@ -468,3 +468,14 @@ body.chaining #map canvas { cursor: copy !important; }
 .tripBar.bump { animation: tbBump .6s ease; }
 @keyframes tbBump { 0% { transform: translateX(-50%) scale(1); } 35% { transform: translateX(-50%) scale(1.12); background: #e84a3b; } 100% { transform: translateX(-50%) scale(1); } }
 .linkBtn { background: none; border: 0; color: #e84a3b; cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
+
+/* 批量取消 */
+.bulkBar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.bulkBar .mini.strong { background: #e84a3b; color: #fff; border-color: #e84a3b; }
+.bulkBar .mini.strong:disabled { opacity: .45; }
+.bulkBar .mini.warn { background: #fff6e0; border-color: #f3d28a; color: #8a5a00; }
+.planList.bulk li.legRow { display: none; }
+.planList.bulk li[data-row] { cursor: pointer; }
+.planList.bulk li.sel { outline: 2px solid #e84a3b; background: #fff4f2; }
+.planList.bulk .pBtns, .planList.bulk .stayRow { display: none; }
+.bulkChk { width: 18px; height: 18px; accent-color: #e84a3b; flex: none; }

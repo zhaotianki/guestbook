@@ -709,12 +709,12 @@
     $('tripDate').value = trip.startDate || '';
     $('dayTabs').innerHTML = trip.days.map((d, i) => '<button class="tab' + (i === curDay ? ' on' : '') + '" data-day="' + i + '" style="--c:' + DAY_COLORS[i % DAY_COLORS.length] + '">' + t('common.day', { n: i + 1 }) + (dayDate(i) ? ' · ' + fmtDate(dayDate(i)) : '') + ' <i>' + d.length + '</i></button>').join('') +
       '<button class="tab add" id="addDay">' + t('plan.addDay') + '</button>';
-    $('dayTabs').querySelectorAll('[data-day]').forEach(b => b.onclick = () => { curDay = +b.dataset.day; viewPlanner(); });
+    $('dayTabs').querySelectorAll('[data-day]').forEach(b => b.onclick = () => { curDay = +b.dataset.day; bulk.sel.clear(); viewPlanner(); });
     $('addDay').onclick = () => { trip.days.push([]); curDay = trip.days.length - 1; trip.dirty = true; saveDraft(); viewPlanner(); };
     const items = planPoints(curDay);
     renderMoveBar();
     $('planList').innerHTML = items.length ? items.map((s, i) => (i ? '<li class="legRow" id="leg-' + i + '"><span class="legLine"></span><span class="legTxt">' + t('mv.calc') + '</span></li>' : '') +
-      '<li style="--c:' + DAY_COLORS[curDay % DAY_COLORS.length] + '"><span class="tlDot">' + (i + 1) + '</span>' +
+      '<li data-row="' + i + '" class="' + (bulk.on && bulk.sel.has(i) ? 'sel' : '') + '" style="--c:' + DAY_COLORS[curDay % DAY_COLORS.length] + '">' + (bulk.on ? '<input type="checkbox" class="bulkChk" data-chk="' + i + '"' + (bulk.sel.has(i) ? ' checked' : '') + '>' : '') + '<span class="tlDot">' + (i + 1) + '</span>' +
       '<div class="pBody"><b data-fly="' + i + '">' + esc(L(s.name)) + '</b><small>' + t('type.' + (s.type || 'custom')) + '</small>' +
       '<small class="pTime" id="pt-' + i + '"></small>' +
       '<small class="pHours" id="ph-' + i + '">' + planHoursText(s, dayDate(curDay)) + '</small>' +
@@ -723,6 +723,13 @@
       '<button class="mini" data-near="' + i + '">📍</button><button class="mini danger" data-del="' + i + '">✕ ' + t('plan.cancel') + '</button></div></li>').join('')
       : '<p class="empty">' + t('plan.empty') + '</p>';
     const list = $('planList');
+    list.classList.toggle('bulk', bulk.on);
+    renderBulkBar(items);
+    if (bulk.on) list.querySelectorAll('li[data-row]').forEach(li => li.onclick = ev => {
+      if (ev.target.closest('select,button:not(.bulkChk)')) return;
+      const i = +li.dataset.row; bulk.sel.has(i) ? bulk.sel.delete(i) : bulk.sel.add(i);
+      li.classList.toggle('sel', bulk.sel.has(i)); li.querySelector('.bulkChk').checked = bulk.sel.has(i); renderBulkBar(items);
+    });
     const move = (i, j) => { const a = trip.days[curDay]; [a[i], a[j]] = [a[j], a[i]]; trip.dirty = true; saveDraft(); viewPlanner(); };
     list.querySelectorAll('[data-up]').forEach(b => b.onclick = () => move(+b.dataset.up, +b.dataset.up - 1));
     list.querySelectorAll('[data-down]').forEach(b => b.onclick = () => move(+b.dataset.down, +b.dataset.down + 1));
@@ -750,6 +757,41 @@
     if (fitIt && pts.length) fitPoints(pts, 14);
   }
 
+
+  // ================= 批量取消 =================
+  const bulk = { on: false, sel: new Set() };
+  // 同一天里重复的地点（第 2 次以后出现的）
+  function dupIdx(items) {
+    const out = [];
+    items.forEach((s, i) => { if (items.slice(0, i).some(a => (L(a.name) === L(s.name) && km(a, s) < 0.3) || km(a, s) < 0.04)) out.push(i); });
+    return out;
+  }
+  function removeMany(idx) {
+    if (!idx.length) return;
+    const set = new Set(idx);
+    trip.days[curDay] = trip.days[curDay].filter((s, i) => !set.has(i));
+    trip.dirty = true; bulk.sel.clear(); saveDraft();
+    toast(t('bulk.removed', { n: set.size }));
+    viewPlanner();
+  }
+  function renderBulkBar(items) {
+    const bar = $('bulkBar'), dups = dupIdx(items), n = bulk.sel.size;
+    if (!items.length) { bar.innerHTML = ''; bulk.on = false; return; }
+    bar.innerHTML = bulk.on
+      ? '<button class="mini" data-b="all">' + (n === items.length ? t('bulk.none') : t('bulk.all')) + '</button>' +
+        (dups.length ? '<button class="mini" data-b="seldup">' + t('bulk.selDup', { n: dups.length }) + '</button>' : '') +
+        '<button class="mini danger strong" data-b="del"' + (n ? '' : ' disabled') + '>✕ ' + t('bulk.del', { n }) + '</button>' +
+        '<button class="mini" data-b="done">' + t('bulk.done') + '</button>'
+      : '<button class="mini" data-b="on">☑ ' + t('bulk.on') + '</button>' +
+        (dups.length ? '<button class="mini warn" data-b="dedup">🧹 ' + t('bulk.dedup', { n: dups.length }) + '</button>' : '');
+    const on = (k, f) => { const b = bar.querySelector('[data-b=' + k + ']'); if (b) b.onclick = f; };
+    on('on', () => { bulk.on = true; bulk.sel.clear(); viewPlanner(); });
+    on('done', () => { bulk.on = false; bulk.sel.clear(); viewPlanner(); });
+    on('all', () => { if (bulk.sel.size === items.length) bulk.sel.clear(); else items.forEach((_, i) => bulk.sel.add(i)); viewPlanner(); });
+    on('seldup', () => { bulk.sel = new Set(dups); viewPlanner(); });
+    on('dedup', () => removeMany(dups));
+    on('del', () => { if (confirm(t('bulk.confirm', { n: bulk.sel.size }))) { removeMany([...bulk.sel]); bulk.on = false; viewPlanner(); } });
+  }
 
   // ================= 取消地点 / 行程图钉弹窗 =================
   function removeStop(di, i) {

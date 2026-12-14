@@ -3,6 +3,7 @@
 // =====================================================================
 window.I18N.en = {
   'brand.sub': 'Japan Travel Map',
+  'bulk.on': 'Select to remove', 'bulk.all': 'Select all', 'bulk.none': 'Select none', 'bulk.selDup': 'Select duplicates ({n})', 'bulk.del': 'Remove selected ({n})', 'bulk.done': 'Done', 'bulk.dedup': 'Remove duplicates ({n})', 'bulk.removed': 'Removed {n} places', 'bulk.confirm': 'Remove {n} places from this day?',
   'tour.inTrip': '✅ In Day {n} (stop {k}) · View →', 'tour.already': 'Already in Day {n}, stop {k} · Tap to view', 'hours.retry': 'Retry',
   'mv.taxi': 'Taxi', 'mv.fare': 'fare ~¥{y}', 'mv.walkable': 'close enough to walk', 'mv.taxiNote': 'Taxi time = driving time + about 5 min waiting. The fare is a rough estimate based on Tokyo rates; late-night and other regions differ.',
 
