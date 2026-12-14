@@ -428,3 +428,17 @@ body.chaining #map canvas { cursor: copy !important; }
 .daySum { display: flex; flex-wrap: wrap; gap: 6px 14px; background: #fff; border-radius: 12px; padding: 10px 12px; font-size: 13px; color: var(--sub); box-shadow: 0 1px 3px rgba(0,0,0,.05); margin-bottom: 6px; }
 .daySum b { color: var(--ink); }
 .planMeta .muted { color: var(--sub); font-size: 11px; line-height: 1.5; display: block; }
+
+/* ---------------- 每段交通 ---------------- */
+.legTxt { display: block; flex: 1; min-width: 0; padding: 6px 0; }
+.legChips { display: flex; flex-wrap: wrap; gap: 4px; }
+.legChip { border: 1px solid var(--line); background: #fff; border-radius: 99px; padding: 2px 8px; font-size: 11px; color: var(--sub); }
+.legChip:hover { border-color: var(--ink); color: var(--ink); }
+.legChip.on { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 700; }
+.legInfo { font-size: 12px; margin-top: 4px; color: var(--ink); line-height: 1.6; }
+.legInfo .linkBtn { font-size: 11px; padding: 0 4px; }
+.legInfo .tag { font-size: 10px; background: #fef3c7; color: #92400e; border-radius: 6px; padding: 1px 6px; }
+.legInfo small { display: block; color: var(--sub); }
+.legEdit { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; }
+.legEdit input { width: 70px; padding: 3px 6px; border: 1.5px solid var(--line); border-radius: 8px; font-size: 12px; }
+.moveBar .dateRow small { width: 100%; }

@@ -3,6 +3,11 @@
 // =====================================================================
 window.I18N.en = {
   'brand.sub': 'Japan Travel Map',
+  'mv.flight': 'Flight', 'mv.ferry': 'Ferry', 'mv.custom': 'Edit time', 'mv.customTag': 'set manually', 'mv.reset': 'Back to auto', 'mv.minUnit': 'min',
+  'mv.legTip': 'Above is the default for the day. Each leg can use its own transport — 🚗🚌🚶✈️⛴️ — or a time you enter yourself.',
+  'mv.flightNote': 'Flight time is an estimate, including ~1 h at the airport for check-in and security and ~1 h getting to and from airports. If you know the flight, use "Edit time".',
+  'mv.ferryNote': 'Ferry time is an estimate, including ~30 min for boarding. Check the operator\'s timetable and use "Edit time" if needed.',
+
   'mv.car': 'Car', 'mv.transit': 'Public transport', 'mv.walk': 'Walk', 'mv.startAt': 'Start time this day', 'mv.stayFor': 'Stay',
   'mv.calc': 'Calculating route…', 'mv.est': '~', 'mv.notOpen': '⚠️ May be closed when you arrive', 'mv.move': 'Travel', 'mv.stay': 'Sightseeing', 'mv.end': 'Ends around',
   'mv.transitNote': 'Public transport times are estimates (including walking and waiting). For exact train and bus times, tap "Navigate this day" to open Google Maps.',
