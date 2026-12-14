@@ -234,7 +234,10 @@
   }
   function bindSpotButtons(node, place) {
     node.querySelector('[data-pop=near]').onclick = () => { closePopup(); go('nearby', place); };
-    node.querySelector('[data-pop=add]').onclick = () => { addToPlan(place, true); };
+    const btn = node.querySelector('[data-pop=add]');
+    const had = findInTrip(place);
+    if (had) setAddBtn(btn, had);
+    else btn.onclick = () => { const r = addToPlan(place, true); if (r) setAddBtn(btn, r); };
   }
   function placeFromPoi(f) {
     const p = f.properties, c = f.geometry.coordinates;
@@ -534,21 +537,25 @@
   }
 
   // ---- OpenStreetMap 查询（公共服务器偶尔会忙，依次尝试几个镜像）----
+  // 依次（错开 2.5 秒）向几个服务器同时发请求，谁先回答就用谁
   async function overpass(q, ms) {
     const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
       'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
-    let lastErr;
-    for (const url of SERVERS) {
+    const ctrls = [];
+    const one = (url, i) => new Promise((ok, bad) => setTimeout(async () => {
+      if (ctrls.done) return bad(new Error('done'));
+      const ctrl = new AbortController(); ctrls.push(ctrl); const timer = setTimeout(() => ctrl.abort(), ms || 15000);
       try {
-        const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), ms || 15000);
         const res = await fetch(url, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) });
-        clearTimeout(timer);
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        return await res.json();
-      } catch (e) { lastErr = e; }
-    }
-    throw lastErr || new Error('overpass');
+        const j = await res.json(); if (j.remark && /error|timed out/i.test(j.remark) && !(j.elements || []).length) throw new Error(j.remark);
+        ok(j);
+      } catch (e) { bad(e); } finally { clearTimeout(timer); }
+    }, i * 2500));
+    try { const j = await Promise.any(SERVERS.map(one)); ctrls.done = true; ctrls.forEach(c => c.abort()); return j; }
+    catch (e) { throw new Error('overpass'); }
   }
+
 
   // ---- 全日本知名景点数据（data/spots-*.csv，由 build-spots.sh 从 Wikidata 生成）----
   // 缩小看地区时也能显示；放大到城市后由地图自带的详细景点接手
@@ -671,11 +678,31 @@
 
   // ================= 我的行程 =================
   function planPoints(d) { return (trip.days[d] || []); }
+  // 找这个地点是否已经在行程里（同名或 40 米以内）→ 返回 {d, i}
+  function findInTrip(item) {
+    const nm = L(item.name);
+    for (let d = 0; d < trip.days.length; d++) for (let i = 0; i < trip.days[d].length; i++) {
+      const s = trip.days[d][i];
+      if ((nm && L(s.name) === nm && km(s, item) < 0.3) || km(s, item) < 0.04) return { d, i };
+    }
+    return null;
+  }
   function addToPlan(item, stay) {
     if (!trip.days[curDay]) curDay = 0;
+    const had = findInTrip(item);
+    if (had && stay) { toast(t('tour.already', { n: had.d + 1, k: had.i + 1 }), () => { curDay = had.d; go('planner'); }); return { dup: true, d: had.d, i: had.i }; }
     trip.days[curDay].push(item); trip.dirty = true; saveDraft();
-    toast(t('tour.addedGo', { n: curDay + 1 }), () => go('planner'));
+    const res = { dup: false, d: curDay, i: trip.days[curDay].length - 1 };
+    toast(t('tour.addedGo', { n: curDay + 1 }), () => { curDay = res.d; go('planner'); });
+    const bar = $('tripBar'); bar.classList.remove('bump'); void bar.offsetWidth; bar.classList.add('bump');
     if (!stay || !$('v-planner').classList.contains('hidden')) go('planner', null, $('v-planner').classList.contains('hidden'));
+    return res;
+  }
+  // 弹窗里的“加入行程”按钮：显示是否已加入，加入后变成“查看”
+  function setAddBtn(btn, at) {
+    btn.classList.add('added');
+    btn.textContent = t('tour.inTrip', { n: at.d + 1, k: at.i + 1 });
+    btn.onclick = () => { closePopup(); curDay = at.d; go('planner'); };
   }
   function viewPlanner() {
     $('tripTitle').value = trip.title || '';
@@ -1177,7 +1204,11 @@
   async function fillHours(node, place, date) {
     const box = node.querySelector('[data-hours]'); if (!box) return;
     const oh = await lookupHours(place);
-    if (oh == null) { box.innerHTML = '<span class="muted">' + t('hours.fail') + '</span>'; return; }
+    if (oh == null) {
+      box.innerHTML = '<span class="muted">' + t('hours.fail') + '</span> <button class="linkBtn" data-retry>' + t('hours.retry') + '</button> <a target="_blank" rel="noopener" href="' + gmapsPlace(place) + '">' + t('hours.checkG') + '</a>';
+      box.querySelector('[data-retry]').onclick = () => { box.innerHTML = '<span class="muted">' + t('hours.loading') + '</span>'; fillHours(node, place, date); };
+      return;
+    }
     if (!oh) { box.innerHTML = '<span class="muted">' + t('hours.none') + '</span> <a target="_blank" rel="noopener" href="' + gmapsPlace(place) + '">' + t('hours.checkG') + '</a>'; return; }
     const p = Hours.parse(oh);
     let html = '<b class="hTitle">🕘 ' + t('hours.title') + '</b>';

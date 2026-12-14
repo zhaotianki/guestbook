@@ -3,6 +3,7 @@
 // =====================================================================
 window.I18N.en = {
   'brand.sub': 'Japan Travel Map',
+  'tour.inTrip': '✅ In Day {n} (stop {k}) · View →', 'tour.already': 'Already in Day {n}, stop {k} · Tap to view', 'hours.retry': 'Retry',
   'mv.taxi': 'Taxi', 'mv.fare': 'fare ~¥{y}', 'mv.walkable': 'close enough to walk', 'mv.taxiNote': 'Taxi time = driving time + about 5 min waiting. The fare is a rough estimate based on Tokyo rates; late-night and other regions differ.',
 
   'rand.addNow': '+ Add to trip', 'rand.mustInclude': '✓ This place will always be included in the random trip',

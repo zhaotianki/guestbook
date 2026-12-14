@@ -462,3 +462,9 @@ body.chaining #map canvas { cursor: copy !important; }
 
 .segTabs.four { grid-template-columns: repeat(4, 1fr); margin: 0 0 10px; }
 .segTabs.four button { font-size: 12px; padding: 8px 2px; }
+
+/* 已加入行程的按钮 & 行程条跳动 */
+.popBtns .mini.added { background: #e8f6ee; color: #1d7a46; border-color: #9fd8b5; font-weight: 600; }
+.tripBar.bump { animation: tbBump .6s ease; }
+@keyframes tbBump { 0% { transform: translateX(-50%) scale(1); } 35% { transform: translateX(-50%) scale(1.12); background: #e84a3b; } 100% { transform: translateX(-50%) scale(1); } }
+.linkBtn { background: none; border: 0; color: #e84a3b; cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
