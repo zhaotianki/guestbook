@@ -83,10 +83,10 @@
       <div class="kicker" data-i18n="home.kicker"></div>
       <h1 class="display" data-i18n-html="home.title"></h1>
       <p class="lead" data-i18n="home.sub"></p>
+      <button class="randomCta" id="randomCta"><span class="dice">🎲</span><span><b data-i18n="rand.cta"></b><small data-i18n="rand.ctaSub"></small></span><i>→</i></button>
       <h3 class="secTitle" data-i18n="home.regions"></h3>
       <div class="regionGrid" id="regionGrid"></div>
       <h3 class="secTitle" data-i18n="home.featured"></h3>
-      <div class="chips" id="homeFilter"></div>
       <div class="cards" id="homeTours"></div>
     </section>
 
@@ -104,7 +104,6 @@
         <div id="spotList" class="spotList"></div>
       </div>
       <div id="rPaneTours" class="hidden">
-        <div class="chips" id="regionFilter"></div>
         <div class="cards" id="regionTours"></div>
       </div>
     </section>
@@ -123,6 +122,29 @@
       <div class="tabs" id="nearbyTabs"></div>
       <div id="nearbyList" class="nearbyList"></div>
       <p class="fine" data-i18n="nearby.src"></p>
+    </section>
+
+    <!-- 随机行程 -->
+    <section class="view hidden" id="v-random">
+      <button class="back" data-back data-i18n="common.back"></button>
+      <div class="kicker" data-i18n="rand.kicker"></div>
+      <h2 class="h1" data-i18n="rand.title"></h2>
+      <p class="lead" data-i18n="rand.lead"></p>
+      <div class="rpField"><label><span class="step">1</span><span data-i18n="rand.start"></span><small data-i18n="rand.optional"></small></label><div id="rpStart"></div></div>
+      <div class="rpField"><label><span class="step">2</span><span data-i18n="rand.dest"></span><em>*</em></label><div id="rpDest"></div><div class="chips small" id="rpCities"></div></div>
+      <div class="rpField"><label><span class="step">3</span><span data-i18n="rand.stay"></span><small data-i18n="rand.optional"></small></label><div id="rpStay"></div></div>
+      <div class="rpRow">
+        <label><span data-i18n="rand.days"></span><select id="rpDays"></select></label>
+        <label><span data-i18n="rand.per"></span><select id="rpPer"></select></label>
+      </div>
+      <div class="rpField"><label data-i18n="rand.cats"></label><div class="chips" id="rpCats"></div></div>
+      <button class="primaryBtn block" id="rpGo" data-i18n="rand.go"></button>
+      <div class="msg" id="rpMsg"></div>
+      <div id="rpPreview" class="hidden">
+        <h3 class="secTitle" data-i18n="rand.preview"></h3>
+        <div id="rpList"></div>
+        <div class="btnRow"><button class="ghostBtn" id="rpAgain" data-i18n="rand.again"></button><button class="primaryBtn" id="rpUse" data-i18n="rand.use"></button></div>
+      </div>
     </section>
 
     <!-- 我的行程 -->
@@ -145,6 +167,7 @@
       <div class="planMeta" id="planMeta"></div>
       <div class="btnRow">
         <button class="primaryBtn" id="saveTrip" data-i18n="plan.save"></button>
+        <button class="ghostBtn shareBtn" id="shareTrip" data-i18n="share.btn"></button>
         <button class="ghostBtn" id="navDay" data-i18n="plan.navigate"></button>
       </div>
       <div class="msg" id="planMsg"></div>
@@ -286,6 +309,32 @@
 </div>
 
 <div class="toast hidden" id="toast"></div>
+
+<!-- ======================= 分享行程 ======================= -->
+<div class="modal hidden" id="shareModal">
+  <div class="modalCard">
+    <button class="modalClose" id="closeShare" aria-label="close">✕</button>
+    <h2 class="h1" data-i18n="share.title"></h2>
+    <p class="lead" data-i18n="share.lead"></p>
+    <textarea id="shareText" class="shareText" readonly rows="8"></textarea>
+    <div class="shareGrid">
+      <button id="shSystem" class="shareItem hidden"><span>📲</span><b data-i18n="share.system"></b></button>
+      <button id="shWechat" class="shareItem"><span style="background:#07C160">💬</span><b data-i18n="share.wechat"></b></button>
+      <a id="shLine" class="shareItem" target="_blank" rel="noopener"><span style="background:#06C755">L</span><b>LINE</b></a>
+      <a id="shEmail" class="shareItem"><span style="background:#2F6FED">✉</span><b data-i18n="share.email"></b></a>
+      <a id="shWhatsapp" class="shareItem" target="_blank" rel="noopener"><span style="background:#25D366">W</span><b>WhatsApp</b></a>
+      <a id="shX" class="shareItem" target="_blank" rel="noopener"><span style="background:#111">𝕏</span><b>X</b></a>
+      <a id="shFacebook" class="shareItem" target="_blank" rel="noopener"><span style="background:#1877F2">f</span><b>Facebook</b></a>
+      <button id="shCopyText" class="shareItem"><span style="background:#6b6f7b">⧉</span><b data-i18n="share.copyText"></b></button>
+      <button id="shCopyLink" class="shareItem"><span style="background:#6b6f7b">🔗</span><b data-i18n="share.copyLink"></b></button>
+    </div>
+    <div id="shWechatBox" class="wechatBox hidden">
+      <img id="shQr" alt="QR" width="180" height="180">
+      <p data-i18n="share.wechatTip"></p>
+    </div>
+    <div class="msg" id="shareMsg"></div>
+  </div>
+</div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

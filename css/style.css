@@ -367,3 +367,43 @@ body.chaining #map canvas { cursor: copy !important; }
   .chainBar { top: 70px; }
   .tripBar { bottom: calc(52vh + 12px); }
 }
+
+/* ---------------- 随机行程 ---------------- */
+.randomCta { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; border: 0; margin: 14px 0 4px; padding: 16px 18px; border-radius: 18px; color: #fff;
+  background: linear-gradient(120deg, #e84a3b, #f08c3c 55%, #f6b04d); box-shadow: 0 12px 30px rgba(232,74,59,.3); transition: transform .15s; }
+.randomCta:hover { transform: translateY(-2px); }
+.randomCta .dice { font-size: 30px; }
+.randomCta b { display: block; font-size: 16px; }
+.randomCta small { display: block; font-size: 12px; opacity: .9; margin-top: 2px; line-height: 1.5; }
+.randomCta i { margin-left: auto; font-style: normal; font-size: 20px; }
+.rpField { margin: 14px 0; }
+.rpField > label { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+.rpField > label small { color: var(--sub); font-weight: 400; font-size: 12px; }
+.rpField > label em { color: var(--err); font-style: normal; }
+.step { width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 12px; display: grid; place-items: center; }
+.picker { position: relative; }
+.pickRow { display: flex; gap: 6px; }
+.pickRow input { flex: 1; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 15px; outline: none; background: #fff; }
+.pickRow input:focus { border-color: var(--ink); }
+.picker .searchResults { top: 46px; }
+.picked { display: flex; align-items: center; gap: 8px; background: #fff; border: 1.5px solid var(--ok); border-radius: 12px; padding: 8px 10px; }
+.picked b { flex: 1; font-size: 14px; }
+.chips.small .chip { padding: 4px 10px; font-size: 12px; margin-top: 6px; }
+.chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.rpRow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rpRow label { font-size: 13px; font-weight: 700; display: flex; flex-direction: column; gap: 6px; }
+.rpRow select { padding: 9px 10px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 15px; background: #fff; }
+#rpList .planList { margin-top: 4px; }
+.nHours { display: block; color: var(--ok); }
+
+/* ---------------- 分享 ---------------- */
+.shareBtn { border-color: var(--red); color: var(--red); }
+.shareText { width: 100%; border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.6; background: var(--paper); resize: vertical; font-family: inherit; }
+.shareGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+.shareItem { display: flex; flex-direction: column; align-items: center; gap: 6px; border: 1.5px solid var(--line); background: #fff; border-radius: 14px; padding: 12px 6px; text-decoration: none; color: var(--ink); font-size: 12px; cursor: pointer; }
+.shareItem:hover { border-color: var(--ink); }
+.shareItem span { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 16px; background: var(--red); }
+.wechatBox { display: flex; gap: 14px; align-items: center; margin-top: 14px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 14px; padding: 12px; }
+.wechatBox img { border-radius: 8px; background: #fff; flex: none; }
+.wechatBox p { font-size: 13px; line-height: 1.6; margin: 0; color: var(--ink); }
+#shareModal .modalCard::before { content: "送"; }
