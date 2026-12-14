@@ -1051,13 +1051,16 @@
     const f = foot && foot.legs[i - 1] ? foot.legs[i - 1] : { min: straight * 1.25 / 4.5 * 60, km: straight * 1.25, est: true };
     // 公共交通：近的直接走路；远的按"步行+等车 10 分钟 + 平均时速约 22 公里"估算
     const tr = f.km <= 1.2 ? { min: f.min, walk: true } : { min: Math.max(10, Math.round((10 + c.km / 22 * 60) / 5) * 5), est: true };
+    // 打车：开车时间 + 叫车等候约 5 分钟；车费按东京标准估算（起步约 1.1 公里 500 日元，之后每 255 米 100 日元）
+    const taxiFare = Math.round((500 + Math.max(0, c.km - 1.096) / 0.255 * 100) / 100) * 100;
+    const tx = { min: c.min + 5, km: c.km, fare: taxiFare, est: true };
     // 飞机：飞行（时速约 700 公里）+ 提前到机场和安检约 60 分钟 + 往返机场约 60 分钟
     const fl = { min: Math.round((straight / 700 * 60 + 30 + 60 + 60) / 5) * 5, km: straight, est: true };
     // 轮船：航行（时速约 30 公里）+ 登船等候约 30 分钟
     const fe = { min: Math.round((straight * 1.15 / 30 * 60 + 30) / 5) * 5, km: straight * 1.15, est: true };
-    return { car: c, transit: tr, walk: f, flight: fl, ferry: fe, straight };
+    return { car: c, taxi: tx, transit: tr, walk: f, flight: fl, ferry: fe, straight };
   }
-  const LEG_MODES = [['car', '🚗'], ['transit', '🚌'], ['walk', '🚶'], ['flight', '✈️'], ['ferry', '⛴️']];
+  const LEG_MODES = [['car', '🚗'], ['taxi', '🚕'], ['transit', '🚇'], ['walk', '🚶'], ['flight', '✈️'], ['ferry', '⛴️']];
   // 这一段用什么交通：客人单独选的 > 距离很远自动用飞机 > 当天默认
   function legModeOf(di, i, L3) {
     const s = trip.days[di][i];
@@ -1090,18 +1093,19 @@
         const custom = s.legMin != null && s.legMin !== '' ? +s.legMin : null;
         const min = custom != null ? custom : auto.min;
         move += min; tnow += min;
-        const icon = k => k === 'transit' && L3.transit.walk ? '🚶' : LEG_MODES.find(x => x[0] === k)[1];
+        const icon = k => LEG_MODES.find(x => x[0] === k)[1];
         legShort = icon(lm) + ' ' + t('mv.' + lm) + ' ' + (custom == null && auto.est ? t('mv.est') : '') + fmtDur(min);
         const e = $('leg-' + i);
         if (e && di === curDay) {
           const chips = LEG_MODES.map(([k]) => { const v = k === 'transit' ? L3.transit : L3[k];
-            return '<button class="legChip' + (k === lm ? ' on' : '') + '" data-lm="' + k + '" title="' + t('mv.' + k) + '">' + icon(k) + ' ' + (v.est && (k === 'transit' || k === 'flight' || k === 'ferry' || !rd) ? t('mv.est') : '') + fmtDur(v.min) + '</button>'; }).join('');
-          const info = '<b>' + icon(lm) + ' ' + t('mv.' + lm) + ' · ' + (custom != null ? '' : (auto.est ? t('mv.est') : '')) + fmtDur(min) + (auto.km && lm !== 'transit' ? ' · ' + auto.km.toFixed(auto.km > 100 ? 0 : 1) + 'km' : '') + '</b>' +
+            return '<button class="legChip' + (k === lm ? ' on' : '') + '" data-lm="' + k + '" title="' + t('mv.' + k) + '">' + icon(k) + ' ' + (v.est && (k !== 'car' && k !== 'walk' || !rd) ? t('mv.est') : '') + fmtDur(v.min) + '</button>'; }).join('');
+          const info = '<b>' + icon(lm) + ' ' + t('mv.' + lm) + ' · ' + (custom != null ? '' : (auto.est ? t('mv.est') : '')) + fmtDur(min) + (auto.km && lm !== 'transit' ? ' · ' + auto.km.toFixed(auto.km > 100 ? 0 : 1) + 'km' : '') + (lm === 'taxi' ? ' · ' + t('mv.fare', { y: L3.taxi.fare.toLocaleString() }) : '') + '</b>' +
+            (lm === 'transit' && L3.transit.walk ? ' <span class="tag">' + t('mv.walkable') + '</span>' : '') +
             (custom != null ? ' <span class="tag">' + t('mv.customTag') + '</span>' : '') +
             ' <button class="linkBtn" data-edit>✏️ ' + t('mv.custom') + '</button>' +
             (s.legMode || custom != null ? ' <button class="linkBtn" data-reset>↺ ' + t('mv.reset') + '</button>' : '') +
             '<span class="legEdit hidden"><input type="number" min="0" step="5" value="' + Math.round(min) + '"> ' + t('mv.minUnit') + ' <button class="mini" data-ok>OK</button></span>' +
-            (lm === 'flight' ? '<small class="muted">' + t('mv.flightNote') + '</small>' : lm === 'ferry' ? '<small class="muted">' + t('mv.ferryNote') + '</small>' : '') +
+            (lm === 'flight' ? '<small class="muted">' + t('mv.flightNote') + '</small>' : lm === 'ferry' ? '<small class="muted">' + t('mv.ferryNote') + '</small>' : lm === 'taxi' ? '<small class="muted">' + t('mv.taxiNote') + '</small>' : '') +
             (rd ? '' : ' <i class="muted">' + t('mv.calc') + '</i>');
           e.querySelector('.legTxt').innerHTML = '<div class="legChips">' + chips + '</div><div class="legInfo">' + info + '</div>';
           e.querySelectorAll('[data-lm]').forEach(b => b.onclick = () => { s.legMode = b.dataset.lm; s.legMin = null; trip.dirty = true; saveDraft(); renderTimes(di); drawPlanOnMap(false); });
@@ -1130,7 +1134,7 @@
   }
   function renderMoveBar() {
     const mode = modeOf(curDay);
-    $('moveBar').innerHTML = '<div class="segTabs three">' + [['car', '🚗'], ['transit', '🚌'], ['walk', '🚶']].map(([k, ic]) => '<button data-mv="' + k + '" class="' + (k === mode ? 'on' : '') + '">' + ic + ' ' + t('mv.' + k) + '</button>').join('') + '</div>' +
+    $('moveBar').innerHTML = '<div class="segTabs four">' + [['car', '🚗'], ['taxi', '🚕'], ['transit', '🚇'], ['walk', '🚶']].map(([k, ic]) => '<button data-mv="' + k + '" class="' + (k === mode ? 'on' : '') + '">' + ic + ' ' + t('mv.' + k) + '</button>').join('') + '</div>' +
       '<label class="dateRow">' + t('mv.startAt') + ' <input type="time" id="dayStart" value="' + startOf(curDay) + '"><small>' + t('mv.legTip') + '</small></label>';
     $('moveBar').querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { trip.modes = trip.modes || []; trip.modes[curDay] = b.dataset.mv; trip.dirty = true; saveDraft(); renderMoveBar(); renderTimes(curDay); drawPlanOnMap(false); });
     $('dayStart').onchange = () => { trip.times = trip.times || []; trip.times[curDay] = $('dayStart').value || '09:00'; trip.dirty = true; saveDraft(); renderTimes(curDay); };

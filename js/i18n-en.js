@@ -3,12 +3,14 @@
 // =====================================================================
 window.I18N.en = {
   'brand.sub': 'Japan Travel Map',
+  'mv.taxi': 'Taxi', 'mv.fare': 'fare ~¥{y}', 'mv.walkable': 'close enough to walk', 'mv.taxiNote': 'Taxi time = driving time + about 5 min waiting. The fare is a rough estimate based on Tokyo rates; late-night and other regions differ.',
+
   'rand.addNow': '+ Add to trip', 'rand.mustInclude': '✓ This place will always be included in the random trip',
 
   'rand.orRegion': 'Or pick from a region:', 'rand.pickCity': 'Choose a city:', 'rand.anyCity': 'Surprise me',
 
   'mv.flight': 'Flight', 'mv.ferry': 'Ferry', 'mv.custom': 'Edit time', 'mv.customTag': 'set manually', 'mv.reset': 'Back to auto', 'mv.minUnit': 'min',
-  'mv.legTip': 'Above is the default for the day. Each leg can use its own transport — 🚗🚌🚶✈️⛴️ — or a time you enter yourself.',
+  'mv.legTip': 'Above is the default for the day. Each leg can use its own transport — 🚗🚕🚇🚶✈️⛴️ — or a time you enter yourself.',
   'mv.flightNote': 'Flight time is an estimate, including ~1 h at the airport for check-in and security and ~1 h getting to and from airports. If you know the flight, use "Edit time".',
   'mv.ferryNote': 'Ferry time is an estimate, including ~30 min for boarding. Check the operator\'s timetable and use "Edit time" if needed.',
 

@@ -459,3 +459,6 @@ body.chaining #map canvas { cursor: copy !important; }
 
 .picked .addNow { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; }
 .picked .addNow:hover { background: var(--red-d); }
+
+.segTabs.four { grid-template-columns: repeat(4, 1fr); margin: 0 0 10px; }
+.segTabs.four button { font-size: 12px; padding: 8px 2px; }
