@@ -407,3 +407,6 @@ body.chaining #map canvas { cursor: copy !important; }
 .wechatBox img { border-radius: 8px; background: #fff; flex: none; }
 .wechatBox p { font-size: 13px; line-height: 1.6; margin: 0; color: var(--ink); }
 #shareModal .modalCard::before { content: "送"; }
+
+.mapLegend > .lgAll { background: var(--ink); color: #fff; border-color: var(--ink); text-decoration: none !important; opacity: 1 !important; }
+.mapLegend > .lgAll:hover { background: var(--red); border-color: var(--red); }

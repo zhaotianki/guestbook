@@ -25,7 +25,7 @@ window.I18N.en = {
   'spot.inTour': 'Included in these tours:', 'spot.cities': 'Which city?', 'spot.featuredHere': 'Featured places',
   'spot.inView': 'Places on the map ({n})', 'spot.zoomMore': 'Tap a city above or zoom in, and every place in that area will be listed here.',
   'spot.moreInView': 'The list updates as you move or zoom the map.', 'spot.locate': 'My location',
-  'spot.legendTip': 'Tap to show / hide · double-tap to show only this type', 'spot.loadingRegion': 'Loading places in this region…',
+  'spot.legendTip': 'Tap to show / hide · double-tap to show only this type · double-tap again to show all', 'spot.showAll': '↺ Show all', 'spot.allShown': 'Showing all places again', 'spot.loadingRegion': 'Loading places in this region…',
   'cat.attraction': 'Sights', 'cat.museum': 'Museums & galleries', 'cat.history': 'Castles & heritage', 'cat.worship': 'Temples & shrines',
   'cat.fun': 'Zoos, aquariums & parks', 'cat.food': 'Restaurants & cafés',
   'trip.bar': 'My Trip: {n} places · {d} days', 'trip.view': 'View →',

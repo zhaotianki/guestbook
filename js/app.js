@@ -176,6 +176,7 @@
   const hiddenClasses = () => [...hiddenCats].flatMap(c => CAT_GROUPS[c] || []);
   function applyCatFilters() {
     document.querySelectorAll('#mapLegend [data-cat]').forEach(b => b.classList.toggle('on', !hiddenCats.has(b.dataset.cat)));
+    $('legendAll').classList.toggle('hidden', hiddenCats.size === 0);
     if (!mapReady) return;
     const notHidden = ['!', ['in', ['get', 'class'], ['literal', hiddenClasses()]]];
     try {
@@ -191,17 +192,31 @@
     wideVis();
     setTimeout(updateSpotList, 200);
   }
-  document.querySelectorAll('#mapLegend [data-cat]').forEach(b => b.onclick = () => {
-    const c = b.dataset.cat;
-    hiddenCats.has(c) ? hiddenCats.delete(c) : hiddenCats.add(c);
-    applyCatFilters();
+  // 单击：显示 / 隐藏这一类（全部都隐藏了就自动恢复全部）
+  // 双击：只看这一类；已经是"只看这一类"时再双击 = 恢复全部
+  const ALL_CATS = () => Object.keys(CAT_GROUPS).concat('featured');
+  function showAllCats() { hiddenCats.clear(); applyCatFilters(); }
+  let legendTimer = null;
+  document.querySelectorAll('#mapLegend [data-cat]').forEach(b => {
+    b.onclick = () => {
+      clearTimeout(legendTimer);
+      legendTimer = setTimeout(() => {
+        const c = b.dataset.cat;
+        hiddenCats.has(c) ? hiddenCats.delete(c) : hiddenCats.add(c);
+        if (ALL_CATS().every(x => hiddenCats.has(x))) { hiddenCats.clear(); toast(t('spot.allShown')); }
+        applyCatFilters();
+      }, 260);
+    };
+    b.ondblclick = () => {
+      clearTimeout(legendTimer);
+      const c = b.dataset.cat;
+      const isSolo = !hiddenCats.has(c) && ALL_CATS().filter(x => x !== c).every(x => hiddenCats.has(x));
+      if (isSolo) { hiddenCats.clear(); toast(t('spot.allShown')); }
+      else { hiddenCats.clear(); ALL_CATS().forEach(x => { if (x !== c) hiddenCats.add(x); }); }
+      applyCatFilters();
+    };
   });
-  // 双击某一类 = 只看这一类
-  document.querySelectorAll('#mapLegend [data-cat]').forEach(b => b.ondblclick = () => {
-    hiddenCats.clear();
-    Object.keys(CAT_GROUPS).concat('featured').forEach(c => { if (c !== b.dataset.cat) hiddenCats.add(c); });
-    applyCatFilters();
-  });
+  $('legendAll').onclick = () => { clearTimeout(legendTimer); showAllCats(); };
 
   // ---- 景点弹窗 ----
   let popup = null;
