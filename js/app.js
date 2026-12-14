@@ -803,12 +803,32 @@
       $('rpDays').innerHTML = [1, 2, 3, 4, 5, 6, 7].map(n => '<option value="' + n + '">' + n + '</option>').join('');
       $('rpPer').innerHTML = [2, 3, 4, 5, 6].map(n => '<option value="' + n + '"' + (n === 4 ? ' selected' : '') + '>' + n + '</option>').join('');
     } else { rp.startP.render(); rp.destP.render(); rp.stayP.render(); }
-    const allCities = REGIONS.flatMap(r => r.cities || []);
-    $('rpCities').innerHTML = allCities.map((c, i) => '<button class="chip" data-rc="' + i + '">' + esc(L(c)) + '</button>').join('');
-    $('rpCities').querySelectorAll('[data-rc]').forEach(b => b.onclick = () => { const c = allCities[+b.dataset.rc]; rp.destP.set({ name: { zh: c.zh, ja: c.ja, en: c.en }, lat: c.c[1], lng: c.c[0] }); });
+    renderRpRegions();
     $('rpCats').innerHTML = Object.keys(RP_CATS).map(k => '<button class="chip' + (rp.cats.has(k) ? ' on' : '') + '" data-cat="' + k + '">' + t('cat.' + k) + '</button>').join('');
     $('rpCats').querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { const k = b.dataset.cat; rp.cats.has(k) ? rp.cats.delete(k) : rp.cats.add(k); b.classList.toggle('on', rp.cats.has(k)); });
     if (rp.result) showRandomPreview(); else { $('rpPreview').classList.add('hidden'); clear('plan'); setRoute([]); }
+  }
+
+  // 目的地：先选地区，再选城市（也可以让它随机挑一个城市）
+  function renderRpRegions() {
+    const box = $('rpCities');
+    box.className = 'rpRegions';
+    box.innerHTML = '<div class="rpRegionGrid">' + REGIONS.map(r => '<button class="rpRegion' + (rp.region === r.id ? ' on' : '') + '" data-rr="' + r.id + '" style="--c:' + r.color + '"><b>' + esc(L(r.name)) + '</b><small>' + r.en + '</small></button>').join('') + '</div>' +
+      (rp.region ? '<div class="rpCityRow"><span class="muted">' + t('rand.pickCity') + '</span>' +
+        (regionById(rp.region).cities || []).map((c, i) => '<button class="chip" data-rc="' + i + '">📍 ' + esc(L(c)) + '</button>').join('') +
+        '<button class="chip dice" data-rc="rand">🎲 ' + t('rand.anyCity') + '</button></div>' : '');
+    box.querySelectorAll('[data-rr]').forEach(b => b.onclick = () => {
+      rp.region = rp.region === b.dataset.rr ? null : b.dataset.rr;
+      renderRpRegions();
+      if (rp.region) fit(regionById(rp.region).bounds, 9);
+    });
+    box.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => {
+      const cities = regionById(rp.region).cities || [];
+      const c = b.dataset.rc === 'rand' ? cities[Math.floor(Math.random() * cities.length)] : cities[+b.dataset.rc];
+      if (!c) return;
+      rp.destP.set({ name: { zh: c.zh, ja: c.ja, en: c.en }, lat: c.c[1], lng: c.c[0] });
+      box.querySelectorAll('[data-rc]').forEach(x => x.classList.toggle('on', x === b || (b.dataset.rc === 'rand' && false)));
+    });
   }
   function candidatesNear(dest, radiusKm) {
     const allowed = new Set([].concat(...[...rp.cats].map(k => RP_CATS[k])));

@@ -3,6 +3,8 @@
 // =====================================================================
 window.I18N.en = {
   'brand.sub': 'Japan Travel Map',
+  'rand.orRegion': 'Or pick from a region:', 'rand.pickCity': 'Choose a city:', 'rand.anyCity': 'Surprise me',
+
   'mv.flight': 'Flight', 'mv.ferry': 'Ferry', 'mv.custom': 'Edit time', 'mv.customTag': 'set manually', 'mv.reset': 'Back to auto', 'mv.minUnit': 'min',
   'mv.legTip': 'Above is the default for the day. Each leg can use its own transport — 🚗🚌🚶✈️⛴️ — or a time you enter yourself.',
   'mv.flightNote': 'Flight time is an estimate, including ~1 h at the airport for check-in and security and ~1 h getting to and from airports. If you know the flight, use "Edit time".',
