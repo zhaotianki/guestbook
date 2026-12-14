@@ -329,3 +329,41 @@ a { color: inherit; }
 .sItem small { font-size: 12px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 .sDot { width: 10px; height: 10px; border-radius: 50%; flex: none; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.1); }
 .sDot.big { width: 14px; height: 14px; box-shadow: 0 0 0 4px rgba(0,0,0,.06); }
+
+/* ---------------- 串联模式 / 行程条 / 营业时间 ---------------- */
+.chainBar, .tripBar { position: fixed; z-index: 25; left: calc(50% + 230px); transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+  background: var(--ink); color: #fff; padding: 10px 12px 10px 16px; border-radius: 99px; box-shadow: var(--shadow); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.chainBar { top: 92px; background: var(--red); }
+.chainBar .mini { background: rgba(255,255,255,.15); color: #fff; border-color: rgba(255,255,255,.3); }
+.chainBar .mini.primary { background: #fff; color: var(--red); }
+.tripBar { bottom: 24px; cursor: pointer; }
+.tripBar b { color: #ffd2cc; }
+.tripBar .mini { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.25); }
+.tripBar:hover { background: #262833; }
+body.chaining #map canvas { cursor: copy !important; }
+.badge { font-style: normal; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 5px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; font-weight: 800; vertical-align: 1px; }
+.toast.action { cursor: pointer; background: var(--red); }
+.dateRow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; font-weight: 700; margin: -4px 0 12px; }
+.dateRow input { border: 1.5px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 14px; background: #fff; }
+.dateRow small { width: 100%; font-weight: 400; color: var(--sub); font-size: 12px; }
+.pHours { display: block; color: var(--sub); }
+.pHours .warn { color: var(--err); font-weight: 700; }
+.chainBtn { width: 100%; }
+.popHours { margin: 4px 0 10px; font-size: 12px; }
+.popHours .muted, .popHours .muted a { color: var(--sub); }
+.popHours a { color: var(--red); font-weight: 700; text-decoration: none; }
+.hTitle { font-size: 12px !important; display: inline !important; margin: 0 6px 0 0 !important; padding: 0 !important; }
+.hNow { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 99px; }
+.hNow.open { background: #dcfce7; color: var(--ok); }
+.hNow.closed { background: #fee2e2; color: var(--err); }
+.wk { border-collapse: collapse; margin: 6px 0 4px; font-size: 12px; }
+.wk td { padding: 1px 8px 1px 0; }
+.wk td:first-child { color: var(--sub); width: 22px; }
+.wk tr.today td { font-weight: 800; color: var(--ink); }
+.wk .off { color: var(--err); }
+.popHours .raw { font-family: ui-monospace, monospace; font-size: 11px; background: var(--paper); padding: 4px 6px; border-radius: 6px; margin: 4px 0; white-space: normal; }
+@media (max-width: 860px) {
+  .chainBar, .tripBar { left: 50%; font-size: 12px; max-width: calc(100vw - 20px); white-space: normal; }
+  .chainBar { top: 70px; }
+  .tripBar { bottom: calc(52vh + 12px); }
+}

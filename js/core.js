@@ -45,9 +45,11 @@
     try { return await fn(); } finally { btn.textContent = old; btn.disabled = false; }
   }
   let toastTimer;
-  function toast(text) {
+  function toast(text, onClick) {
     const el = $('toast'); el.textContent = text; el.classList.remove('hidden');
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+    el.classList.toggle('action', !!onClick);
+    el.onclick = onClick ? () => { el.classList.add('hidden'); onClick(); } : null;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add('hidden'), onClick ? 4000 : 2200);
   }
   // 两点间直线距离（公里）
   function km(a, b) {

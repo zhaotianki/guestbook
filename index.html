@@ -15,6 +15,16 @@
 <!-- ======================= 地图（铺满全屏） ======================= -->
 <div id="map"></div>
 <div id="pickHint" class="pickHint hidden"></div>
+<div id="chainBar" class="chainBar hidden">
+  <span class="chainIcon">🔗</span><span id="chainText"></span>
+  <button class="mini" id="chainUndo" data-i18n="chain.undo"></button>
+  <button class="mini primary" id="chainDone" data-i18n="chain.done"></button>
+</div>
+<div id="tripBar" class="tripBar hidden">
+  <span>🧳</span><span id="tripBarText"></span>
+  <button class="mini" id="tripBarChain" data-i18n="chain.start"></button>
+  <b data-i18n="trip.view"></b>
+</div>
 <div class="mapLegend" id="mapLegend">
   <div class="lgTitle" data-i18n="spot.legendTip"></div>
   <button data-cat="featured" class="on"><i class="lgFeat"></i><span data-i18n="spot.featured"></span></button>
@@ -119,6 +129,7 @@
     <section class="view hidden" id="v-planner">
       <div class="kicker" data-i18n="plan.title"></div>
       <input class="titleInput" id="tripTitle" data-i18n-ph="plan.untitled" maxlength="60">
+      <label class="dateRow"><span data-i18n="plan.startDate"></span><input type="date" id="tripDate"><small data-i18n="plan.dateHint"></small></label>
       <div class="tabs" id="dayTabs"></div>
       <ol class="planList" id="planList"></ol>
       <div class="planTools">
@@ -127,6 +138,9 @@
           <div class="searchResults hidden" id="searchResults"></div>
         </div>
         <button class="ghostBtn small" id="pickBtn" data-i18n="plan.pick"></button>
+      </div>
+      <div class="planTools">
+        <button class="primaryBtn small chainBtn" id="chainBtn"></button>
       </div>
       <div class="planMeta" id="planMeta"></div>
       <div class="btnRow">
@@ -279,6 +293,7 @@
 <script src="js/i18n.js"></script>
 <script src="js/tours-data.js"></script>
 <script src="js/core.js"></script>
+<script src="js/hours.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/app.js"></script>
 </body>
