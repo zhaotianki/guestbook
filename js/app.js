@@ -88,9 +88,17 @@
   const poiName = () => Core.lang === 'ja'
     ? ['coalesce', ['get', 'name:ja'], ['get', 'name']]
     : ['coalesce', ['get', 'name:zh-Hans'], ['get', 'name:zh'], ['get', 'name:ja'], ['get', 'name']];
+  const FOOD_CLASSES = ['restaurant', 'cafe', 'fast_food', 'bar', 'beer', 'ice_cream', 'bakery'];
+  const FOOD_FILTER = ['all', ['has', 'name'], ['in', ['get', 'class'], ['literal', FOOD_CLASSES]]];
   function addSpotLayers() {
     try {
       const src = 'openmaptiles', sl = 'poi';
+      // 餐厅・美食：放大到街道级别才显示（数量很多）
+      map.addLayer({ id: 'food-dot', type: 'circle', source: src, 'source-layer': sl, minzoom: 14, filter: FOOD_FILTER,
+        paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 2.5, 17, 5], 'circle-color': '#F08C00', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.2 } });
+      map.addLayer({ id: 'food-label', type: 'symbol', source: src, 'source-layer': sl, minzoom: 16, filter: FOOD_FILTER,
+        layout: { 'text-field': poiName(), 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 0.8], 'text-anchor': 'top', 'text-optional': true },
+        paint: { 'text-color': '#9a5a00', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
       map.addLayer({ id: 'spot-dot', type: 'circle', source: src, 'source-layer': sl, minzoom: 11, filter: SPOT_FILTER,
         paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 6], 'circle-color': SPOT_COLOR, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
       map.addLayer({ id: 'worship-dot', type: 'circle', source: src, 'source-layer': sl, minzoom: 15, filter: WORSHIP_FILTER,
@@ -98,7 +106,7 @@
       map.addLayer({ id: 'spot-label', type: 'symbol', source: src, 'source-layer': sl, minzoom: 13, filter: ['any', SPOT_FILTER, ['all', WORSHIP_FILTER, ['>=', ['zoom'], 16]]],
         layout: { 'text-field': poiName(), 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-offset': [0, 0.9], 'text-anchor': 'top', 'text-max-width': 8, 'text-optional': true },
         paint: { 'text-color': '#3a3d48', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
-      ['spot-dot', 'worship-dot'].forEach(id => {
+      ['spot-dot', 'worship-dot', 'food-dot'].forEach(id => {
         map.on('click', id, e => { if (e.features.length) onSpotClick(e.features[0], false); });
         map.on('mouseenter', id, () => { if (!pickMode) map.getCanvas().style.cursor = 'pointer'; });
         map.on('mouseleave', id, () => { if (!pickMode) map.getCanvas().style.cursor = ''; });
@@ -147,6 +155,7 @@
       if (map.getSource('featured')) map.getSource('featured').setData(featuredGeo());
       if (map.getLayer('featured-label')) map.setLayoutProperty('featured-label', 'text-field', ['get', Core.lang === 'ja' ? 'ja' : 'zh']);
       if (map.getLayer('spot-label')) map.setLayoutProperty('spot-label', 'text-field', poiName());
+      if (map.getLayer('food-label')) map.setLayoutProperty('food-label', 'text-field', poiName());
       if (map.getLayer('wide-label')) map.setLayoutProperty('wide-label', 'text-field', ['get', Core.lang === 'ja' ? 'ja' : 'zh']);
     } catch (e) {}
   }
@@ -159,7 +168,7 @@
   }
 
   // ---- 图例：点一下显示 / 隐藏这一类景点 ----
-  const CAT_GROUPS = { attraction: ['attraction'], museum: ['museum', 'art_gallery', 'theatre'], history: ['castle', 'monument'], worship: ['place_of_worship'], fun: ['zoo', 'aquarium', 'theme_park'] };
+  const CAT_GROUPS = { food: FOOD_CLASSES, attraction: ['attraction'], museum: ['museum', 'art_gallery', 'theatre'], history: ['castle', 'monument'], worship: ['place_of_worship'], fun: ['zoo', 'aquarium', 'theme_park'] };
   const hiddenCats = new Set();
   const hiddenClasses = () => [...hiddenCats].flatMap(c => CAT_GROUPS[c] || []);
   function applyCatFilters() {
@@ -170,6 +179,8 @@
       if (map.getLayer('spot-dot')) map.setFilter('spot-dot', ['all', SPOT_FILTER, notHidden]);
       if (map.getLayer('worship-dot')) map.setLayoutProperty('worship-dot', 'visibility', hiddenCats.has('worship') ? 'none' : 'visible');
       if (map.getLayer('spot-label')) map.setFilter('spot-label', ['all', ['any', SPOT_FILTER, ['all', WORSHIP_FILTER, ['>=', ['zoom'], 16]]], notHidden]);
+      if (map.getLayer('food-dot')) map.setLayoutProperty('food-dot', 'visibility', hiddenCats.has('food') ? 'none' : 'visible');
+      if (map.getLayer('food-label')) map.setLayoutProperty('food-label', 'visibility', hiddenCats.has('food') ? 'none' : 'visible');
       if (map.getLayer('wide-dot')) map.setFilter('wide-dot', notHidden);
       if (map.getLayer('wide-label')) map.setFilter('wide-label', notHidden);
     } catch (e) {}
@@ -192,7 +203,7 @@
   // ---- 景点弹窗 ----
   let popup = null;
   function closePopup() { if (popup) { popup.remove(); popup = null; } }
-  const CAT = { attraction: 'cat.attraction', museum: 'cat.museum', art_gallery: 'cat.museum', theatre: 'cat.museum', castle: 'cat.history', monument: 'cat.history', place_of_worship: 'cat.worship', zoo: 'cat.fun', aquarium: 'cat.fun', theme_park: 'cat.fun' };
+  const CAT = { restaurant: 'cat.food', cafe: 'cat.food', fast_food: 'cat.food', bar: 'cat.food', beer: 'cat.food', ice_cream: 'cat.food', bakery: 'cat.food', attraction: 'cat.attraction', museum: 'cat.museum', art_gallery: 'cat.museum', theatre: 'cat.museum', castle: 'cat.history', monument: 'cat.history', place_of_worship: 'cat.worship', zoo: 'cat.fun', aquarium: 'cat.fun', theme_park: 'cat.fun' };
   function showPopup(lngLat, html, bind) {
     closePopup();
     const node = document.createElement('div'); node.className = 'spotPop'; node.innerHTML = html;
@@ -210,7 +221,7 @@
   function placeFromPoi(f) {
     const p = f.properties, c = f.geometry.coordinates;
     const name = { zh: p['name:zh-Hans'] || p['name:zh'] || p['name:ja'] || p.name, ja: p['name:ja'] || p.name };
-    return { name, lat: +c[1].toFixed(5), lng: +c[0].toFixed(5), type: 'sight' };
+    return { name, lat: +c[1].toFixed(5), lng: +c[0].toFixed(5), type: FOOD_CLASSES.includes(p.class) ? 'food' : 'sight' };
   }
   function placeFromFeatured(f) {
     const p = f.properties, c = f.geometry.coordinates;

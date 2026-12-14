@@ -3,7 +3,7 @@
 // =====================================================================
 window.I18N = {
   zh: {
-    'spot.featured': '精选景点', 'spot.all': '景点', 'spot.zoomHint': '先选一个地区，就能看到那里的全部景点；放大后显示更多', 'spot.inTour': '收录在以下行程：',
+    'spot.featured': '精选景点', 'spot.all': '景点', 'spot.zoomHint': '先选一个地区就能看到景点；放大到街道可看到餐厅', 'spot.inTour': '收录在以下行程：',
     'cat.attraction': '名胜景点', 'cat.museum': '博物馆・美术馆', 'cat.history': '城堡・史迹', 'cat.worship': '寺庙・神社', 'cat.fun': '动物园・水族馆・乐园',
     'region.tabSpots': '景点', 'region.tabTours': '行程', 'spot.cities': '去哪个城市看看？',
     'spot.featuredHere': '精选景点', 'spot.inView': '地图上看到的景点（{n}）', 'spot.zoomMore': '点上面的城市，或者把地图放大，这里就会列出那一带的全部景点。',
@@ -32,6 +32,7 @@ window.I18N = {
     'share.system': '手机分享', 'share.wechat': '微信', 'share.wechatTip': '已复制行程文字。打开微信粘贴发送，或让客人用微信扫这个二维码。',
     'share.email': '邮件', 'share.copyText': '复制文字', 'share.copyLink': '复制链接', 'share.copied': '✅ 已复制', 'share.link': '在地图上查看',
     'share.empty': '行程里还没有地点', 'share.importConfirm': '要用分享过来的行程替换你当前的行程吗？', 'share.imported': '✅ 已打开分享的行程',
+    'cat.food': '餐厅・美食',
     'brand.sub': '旅路 · 日本',
     'nav.explore': '探索', 'nav.tours': '精选行程', 'nav.planner': '我的行程', 'nav.admin': '管理后台',
     'nav.login': '登录', 'nav.signup': '免费注册', 'nav.logout': '退出登录',
@@ -100,7 +101,7 @@ window.I18N = {
     'e.signupOff': '网站暂时没有开放注册', 'e.dbError': '注册失败，请稍后再试'
   },
   ja: {
-    'spot.featured': 'おすすめスポット', 'spot.all': '観光スポット', 'spot.zoomHint': '地方を選ぶとその地方のスポットが表示され、拡大するとさらに表示されます', 'spot.inTour': '掲載プラン：',
+    'spot.featured': 'おすすめスポット', 'spot.all': '観光スポット', 'spot.zoomHint': '地方を選ぶとスポットが表示され、通りまで拡大すると飲食店も表示されます', 'spot.inTour': '掲載プラン：',
     'cat.attraction': '観光名所', 'cat.museum': '博物館・美術館', 'cat.history': '城・史跡', 'cat.worship': '寺社', 'cat.fun': '動物園・水族館・テーマパーク',
     'region.tabSpots': 'スポット', 'region.tabTours': 'プラン', 'spot.cities': 'どの街を見てみる？',
     'spot.featuredHere': 'おすすめスポット', 'spot.inView': '地図に表示中のスポット（{n}）', 'spot.zoomMore': '上の街をタップするか地図を拡大すると、周辺のすべてのスポットが一覧表示されます。',
@@ -129,6 +130,7 @@ window.I18N = {
     'share.system': 'スマホで共有', 'share.wechat': 'WeChat', 'share.wechatTip': 'プランの文章をコピーしました。WeChatに貼り付けるか、このQRコードを読み取ってもらってください。',
     'share.email': 'メール', 'share.copyText': '文章をコピー', 'share.copyLink': 'リンクをコピー', 'share.copied': '✅ コピーしました', 'share.link': '地図で見る',
     'share.empty': 'プランにスポットがありません', 'share.importConfirm': '共有されたプランで今のプランを置き換えますか？', 'share.imported': '✅ 共有されたプランを開きました',
+    'cat.food': 'レストラン・グルメ',
     'brand.sub': '旅路 · 日本',
     'nav.explore': '探す', 'nav.tours': 'おすすめプラン', 'nav.planner': 'マイプラン', 'nav.admin': '管理画面',
     'nav.login': 'ログイン', 'nav.signup': '無料登録', 'nav.logout': 'ログアウト',
