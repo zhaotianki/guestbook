@@ -87,7 +87,10 @@
     'zoo', '#14A37F', 'aquarium', '#14A37F', 'theme_park', '#14A37F', '#555'];
   const poiName = () => Core.lang === 'ja'
     ? ['coalesce', ['get', 'name:ja'], ['get', 'name']]
-    : ['coalesce', ['get', 'name:zh-Hans'], ['get', 'name:zh'], ['get', 'name:ja'], ['get', 'name']];
+    : Core.lang === 'en'
+      ? ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']]
+      : ['coalesce', ['get', 'name:zh-Hans'], ['get', 'name:zh'], ['get', 'name:ja'], ['get', 'name']];
+  const labelKey = () => Core.lang === 'ja' ? 'ja' : Core.lang === 'en' ? 'en' : 'zh';
   const FOOD_CLASSES = ['restaurant', 'cafe', 'fast_food', 'bar', 'beer', 'ice_cream', 'bakery'];
   const FOOD_FILTER = ['all', ['has', 'name'], ['in', ['get', 'class'], ['literal', FOOD_CLASSES]]];
   function addSpotLayers() {
@@ -120,7 +123,7 @@
       const key = s.lat.toFixed(3) + ',' + s.lng.toFixed(3);
       if (seen[key]) { if (!seen[key].properties.tours.includes(tr.id)) seen[key].properties.tours += ',' + tr.id; return; }
       const f = { type: 'Feature', geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
-        properties: { zh: (s.name && s.name.zh) || L(s.name), ja: (s.name && s.name.ja) || L(s.name), type: s.type || 'sight', tours: tr.id, color: regionById(tr.region).color } };
+        properties: { zh: (s.name && s.name.zh) || L(s.name), ja: (s.name && s.name.ja) || L(s.name), en: (s.name && (s.name.en || s.name.ja)) || L(s.name), type: s.type || 'sight', tours: tr.id, color: regionById(tr.region).color } };
       seen[key] = f; features.push(f);
     }));
     return { type: 'FeatureCollection', features };
@@ -130,7 +133,7 @@
     map.addLayer({ id: 'wide-dot', type: 'circle', source: 'wide', minzoom: 4, maxzoom: 11,
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 2, 8, 3.5, 10, 5], 'circle-color': SPOT_COLOR, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
     map.addLayer({ id: 'wide-label', type: 'symbol', source: 'wide', minzoom: 9, maxzoom: 11,
-      layout: { 'text-field': ['get', Core.lang === 'ja' ? 'ja' : 'zh'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 0.8], 'text-anchor': 'top', 'text-optional': true },
+      layout: { 'text-field': ['get', labelKey()], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 0.8], 'text-anchor': 'top', 'text-optional': true },
       paint: { 'text-color': '#3a3d48', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
     map.on('click', 'wide-dot', e => { if (e.features.length) onSpotClick(e.features[0], false); });
     map.on('mouseenter', 'wide-dot', () => { if (!pickMode) map.getCanvas().style.cursor = 'pointer'; });
@@ -142,7 +145,7 @@
     map.addLayer({ id: 'featured-dot', type: 'circle', source: 'featured', minzoom: 5.5,
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 4, 14, 7], 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } });
     map.addLayer({ id: 'featured-label', type: 'symbol', source: 'featured', minzoom: 9,
-      layout: { 'text-field': ['get', Core.lang === 'ja' ? 'ja' : 'zh'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true },
+      layout: { 'text-field': ['get', labelKey()], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true },
       paint: { 'text-color': '#15161d', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
     map.on('click', 'featured-dot', e => { if (e.features.length) onSpotClick(e.features[0], true); });
     map.on('mouseenter', 'featured-dot', () => { if (!pickMode) map.getCanvas().style.cursor = 'pointer'; });
@@ -153,10 +156,10 @@
     if (!mapReady) return;
     try {
       if (map.getSource('featured')) map.getSource('featured').setData(featuredGeo());
-      if (map.getLayer('featured-label')) map.setLayoutProperty('featured-label', 'text-field', ['get', Core.lang === 'ja' ? 'ja' : 'zh']);
+      if (map.getLayer('featured-label')) map.setLayoutProperty('featured-label', 'text-field', ['get', labelKey()]);
       if (map.getLayer('spot-label')) map.setLayoutProperty('spot-label', 'text-field', poiName());
       if (map.getLayer('food-label')) map.setLayoutProperty('food-label', 'text-field', poiName());
-      if (map.getLayer('wide-label')) map.setLayoutProperty('wide-label', 'text-field', ['get', Core.lang === 'ja' ? 'ja' : 'zh']);
+      if (map.getLayer('wide-label')) map.setLayoutProperty('wide-label', 'text-field', ['get', labelKey()]);
     } catch (e) {}
   }
   let featuredVisible = true;
@@ -220,12 +223,12 @@
   }
   function placeFromPoi(f) {
     const p = f.properties, c = f.geometry.coordinates;
-    const name = { zh: p['name:zh-Hans'] || p['name:zh'] || p['name:ja'] || p.name, ja: p['name:ja'] || p.name };
+    const name = { zh: p['name:zh-Hans'] || p['name:zh'] || p['name:ja'] || p.name, ja: p['name:ja'] || p.name, en: p['name:en'] || p.name_en || p.en || p['name:latin'] || p['name:ja'] || p.name };
     return { name, lat: +c[1].toFixed(5), lng: +c[0].toFixed(5), type: FOOD_CLASSES.includes(p.class) ? 'food' : 'sight' };
   }
   function placeFromFeatured(f) {
     const p = f.properties, c = f.geometry.coordinates;
-    return { name: { zh: p.zh, ja: p.ja }, lat: +(+c[1]).toFixed(5), lng: +(+c[0]).toFixed(5), type: p.type || 'sight' };
+    return { name: { zh: p.zh, ja: p.ja, en: p.en || p.ja }, lat: +(+c[1]).toFixed(5), lng: +(+c[0]).toFixed(5), type: p.type || 'sight' };
   }
   // 点地图上的景点：串联模式下直接加入行程，否则弹出介绍
   function onSpotClick(f, featured) {
@@ -320,7 +323,7 @@
     return '<button class="card" data-tour="' + esc(tr.id) + '" style="--c:' + r.color + '">' +
       '<span class="cardIcon">' + esc(tr.emoji || '📍') + '</span>' +
       '<span class="cardBody"><b>' + esc(L(tr.title)) + '</b><small>' + tourMeta(tr) + '</small><span class="cardSum">' + esc(L(tr.summary)) + '</span></span>' +
-      '<span class="cardDays">' + tr.days + '<i>' + (Core.lang === 'ja' ? '日' : '天') + '</i></span></button>';
+      '<span class="cardDays">' + tr.days + '<i>' + (Core.lang === 'ja' ? '日' : Core.lang === 'en' ? 'd' : '天') + '</i></span></button>';
   }
   function bindCards(root) { root.querySelectorAll('[data-tour]').forEach(b => b.onclick = () => go('tour', b.dataset.tour)); }
   function filterChips(container, current, onPick) {
@@ -429,7 +432,7 @@
       const order = { attraction: 0, castle: 1, museum: 2, zoo: 3, aquarium: 3, theme_park: 3, monument: 4, art_gallery: 5, theatre: 5, place_of_worship: 6 };
       fs.forEach(f => {
         const p = f.properties, c = f.geometry.coordinates;
-        const name = { zh: p['name:zh-Hans'] || p['name:zh'] || p['name:ja'] || p.name, ja: p['name:ja'] || p.name };
+        const name = { zh: p['name:zh-Hans'] || p['name:zh'] || p['name:ja'] || p.name, ja: p['name:ja'] || p.name, en: p['name:en'] || p.name_en || p['name:ja'] || p.name };
         const key = L(name); if (!key || seen.has(key)) return; seen.add(key);
         inView.push({ name, lat: +c[1].toFixed(5), lng: +c[0].toFixed(5), cls: p.class, rank: p.rank || 99, f });
       });
@@ -443,7 +446,7 @@
         const p = f.properties, c = f.geometry.coordinates;
         if (hide.has(p.class)) return;
         if (bounds && bounds.contains && !bounds.contains(c)) return;
-        const name = { zh: p.zh, ja: p.ja }; const key = L(name);
+        const name = { zh: p.zh, ja: p.ja, en: p.en || p.ja }; const key = L(name);
         if (seen.has(key)) return; seen.add(key);
         inView.push({ name, lat: +c[1].toFixed(5), lng: +c[0].toFixed(5), cls: p.class, rank: 99, f });
       });
@@ -559,13 +562,13 @@
         if (!res.ok) return;
         const rows = parseCSV(await res.text()); const h = rows.shift() || [];
         const ix = k => h.indexOf(k);
-        const iI = ix('item'), iJ = ix('ja'), iZ = ix('zh'), iLa = ix('lat'), iLo = ix('lon');
+        const iI = ix('item'), iJ = ix('ja'), iZ = ix('zh'), iE = ix('en'), iLa = ix('lat'), iLo = ix('lon');
         rows.forEach(r => {
           const lat = +r[iLa], lng = +r[iLo], ja = r[iJ];
           if (!ja || !isFinite(lat) || !isFinite(lng) || seen.has(r[iI])) return;
           seen.add(r[iI]);
           features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] },
-            properties: { class: SPOT_FILES[f], name: ja, 'name:ja': ja, 'name:zh': r[iZ] || '', zh: r[iZ] || ja, ja } });
+            properties: { class: SPOT_FILES[f], name: ja, 'name:ja': ja, 'name:zh': r[iZ] || '', 'name:en': (iE >= 0 && r[iE]) || '', zh: r[iZ] || ja, ja, en: (iE >= 0 && r[iE]) || ja } });
         });
       } catch (e) {}
     }));
@@ -606,7 +609,7 @@
       if (lat == null) return;
       const g = x.tags || {};
       const cat = g.amenity ? 'food' : (g.tourism ? 'stay' : 'transit');
-      const name = { zh: g['name:zh'] || g['name:zh-Hans'] || g.name || g['name:en'] || '', ja: g['name:ja'] || g.name || g['name:en'] || '' };
+      const name = { zh: g['name:zh'] || g['name:zh-Hans'] || g.name || g['name:en'] || '', ja: g['name:ja'] || g.name || g['name:en'] || '', en: g['name:en'] || g.name || '' };
       const dedupe = cat + (name.ja || name.zh) ;
       if (cat === 'transit' && seen.has(dedupe)) return; seen.add(dedupe);
       let sub = '';
@@ -726,7 +729,7 @@
 
   // ================= 通用：选地点（搜索 / 当前位置 / 城市） =================
   async function nominatim(q) {
-    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=jp&accept-language=' + (Core.lang === 'ja' ? 'ja' : 'zh,ja') + '&q=' + encodeURIComponent(q);
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=jp&accept-language=' + Core.acceptLang() + '&q=' + encodeURIComponent(q);
     const res = await fetch(url); return res.json();
   }
   function placePicker(box, opts) {
@@ -781,7 +784,7 @@
     } else { rp.startP.render(); rp.destP.render(); rp.stayP.render(); }
     const allCities = REGIONS.flatMap(r => r.cities || []);
     $('rpCities').innerHTML = allCities.map((c, i) => '<button class="chip" data-rc="' + i + '">' + esc(L(c)) + '</button>').join('');
-    $('rpCities').querySelectorAll('[data-rc]').forEach(b => b.onclick = () => { const c = allCities[+b.dataset.rc]; rp.destP.set({ name: { zh: c.zh, ja: c.ja }, lat: c.c[1], lng: c.c[0] }); });
+    $('rpCities').querySelectorAll('[data-rc]').forEach(b => b.onclick = () => { const c = allCities[+b.dataset.rc]; rp.destP.set({ name: { zh: c.zh, ja: c.ja, en: c.en }, lat: c.c[1], lng: c.c[0] }); });
     $('rpCats').innerHTML = Object.keys(RP_CATS).map(k => '<button class="chip' + (rp.cats.has(k) ? ' on' : '') + '" data-cat="' + k + '">' + t('cat.' + k) + '</button>').join('');
     $('rpCats').querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { const k = b.dataset.cat; rp.cats.has(k) ? rp.cats.delete(k) : rp.cats.add(k); b.classList.toggle('on', rp.cats.has(k)); });
     if (rp.result) showRandomPreview(); else { $('rpPreview').classList.add('hidden'); clear('plan'); setRoute([]); }
@@ -797,7 +800,7 @@
       const p = f.properties, c = f.geometry.coordinates;
       if (!allowed.has(p.class)) return;
       const pt = { lat: c[1], lng: c[0] }; if (km(dest, pt) > radiusKm) return;
-      const name = { zh: p.zh, ja: p.ja }; const k = L(name); if (seen.has(k)) return; seen.add(k);
+      const name = { zh: p.zh, ja: p.ja, en: p.en || p.ja }; const k = L(name); if (seen.has(k)) return; seen.add(k);
       const w = { attraction: 2.5, castle: 2.5, museum: 1.5, art_gallery: 1.2, zoo: 2, aquarium: 2, theme_park: 2, monument: 1, place_of_worship: 1.2 }[p.class] || 1;
       out.push({ name, lat: +c[1].toFixed(5), lng: +c[0].toFixed(5), type: 'sight', w });
     });
@@ -966,7 +969,7 @@
     let val = '';
     try {
       const j = await overpass(q, 12000);
-      const names = [place.name && place.name.ja, place.name && place.name.zh, typeof place.name === 'string' ? place.name : ''].filter(Boolean);
+      const names = [place.name && place.name.ja, place.name && place.name.zh, place.name && place.name.en, typeof place.name === 'string' ? place.name : ''].filter(Boolean);
       const cands = (j.elements || []).map(x => {
         const g = x.tags || {}, lat = x.lat != null ? x.lat : x.center && x.center.lat, lng = x.lon != null ? x.lon : x.center && x.center.lon;
         const nm = [g.name, g['name:ja'], g['name:zh']].filter(Boolean);
@@ -1085,7 +1088,7 @@
     if (q.length < 2) return box.classList.add('hidden');
     box.classList.remove('hidden'); box.innerHTML = '<p class="empty">' + t('common.loading') + '</p>';
     try {
-      const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=jp&accept-language=' + (Core.lang === 'ja' ? 'ja' : 'zh,ja') + '&q=' + encodeURIComponent(q);
+      const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=jp&accept-language=' + Core.acceptLang() + '&q=' + encodeURIComponent(q);
       const res = await fetch(url); const list = await res.json();
       if (!list.length) { box.innerHTML = '<p class="empty">' + t('plan.noResult') + '</p>'; return; }
       box.innerHTML = list.map((r, i) => '<button data-r="' + i + '"><b>' + esc(r.name || r.display_name.split(',')[0]) + '</b><small>' + esc(r.display_name) + '</small></button>').join('');
@@ -1099,7 +1102,7 @@
   $('placeSearch').addEventListener('keydown', e => { if (e.key === 'Enter') searchPlace(); });
   async function reverseName(lat, lng) {
     try {
-      const res = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&lat=' + lat + '&lon=' + lng + '&accept-language=' + (Core.lang === 'ja' ? 'ja' : 'zh,ja'));
+      const res = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&lat=' + lat + '&lon=' + lng + '&accept-language=' + Core.acceptLang());
       const j = await res.json();
       return j.name || (j.address && (j.address.tourism || j.address.amenity || j.address.road || j.address.suburb)) || t('plan.pinned');
     } catch (e) { return t('plan.pinned'); }
@@ -1232,7 +1235,7 @@
   async function loadTours() {
     try {
       const { data, error } = await db.from('tours').select('id,data').order('sort', { ascending: true });
-      if (!error && data && data.length) tours = data.map(r => Object.assign({}, r.data, { id: r.id }));
+      if (!error && data && data.length) tours = data.map(r => window.addTourEnglish(Object.assign({}, r.data, { id: r.id })));
       else if (!error) tours = window.SAMPLE_TOURS.slice();
     } catch (e) {}
     refreshSpots();

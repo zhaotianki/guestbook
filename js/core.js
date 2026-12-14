@@ -9,7 +9,8 @@
   };
 
   // ---------- 语言 ----------
-  let lang = store.get('lang') || ((navigator.language || '').startsWith('ja') ? 'ja' : 'zh');
+  const nav = (navigator.language || '').toLowerCase();
+  let lang = store.get('lang') || (nav.startsWith('ja') ? 'ja' : nav.startsWith('zh') ? 'zh' : 'en');
   const langListeners = [];
   function t(key, vars) {
     let s = (I18N[lang] && I18N[lang][key]) || (I18N.zh[key]) || key;
@@ -17,7 +18,7 @@
     return s;
   }
   // 取双语字段：{zh:'..', ja:'..'} → 当前语言
-  function L(obj) { if (!obj) return ''; if (typeof obj === 'string') return obj; return obj[lang] || obj.zh || obj.ja || ''; }
+  function L(obj) { if (!obj) return ''; if (typeof obj === 'string') return obj; return obj[lang] || (lang === 'en' ? obj.ja || obj.zh : obj.zh || obj.ja) || ''; }
   function applyI18n(root) {
     (root || document).querySelectorAll('[data-i18n]').forEach(e => { e.textContent = t(e.dataset.i18n); });
     (root || document).querySelectorAll('[data-i18n-html]').forEach(e => { e.innerHTML = t(e.dataset.i18nHtml); });
@@ -25,7 +26,7 @@
   }
   function setLang(l) {
     lang = l; store.set('lang', l);
-    document.documentElement.lang = l === 'ja' ? 'ja' : 'zh';
+    document.documentElement.lang = l === 'ja' ? 'ja' : l === 'en' ? 'en' : 'zh';
     document.querySelectorAll('[data-lang]').forEach(b => b.classList.toggle('on', b.dataset.lang === l));
     applyI18n();
     langListeners.forEach(f => f(l));
@@ -71,7 +72,7 @@
   const db = supabase.createClient(window.SUPABASE_URL, window.SUPABASE_KEY);
 
   window.Core = {
-    $, store, t, L, applyI18n, setLang, get lang() { return lang; }, onLang: f => langListeners.push(f),
+    $, store, t, L, applyI18n, setLang, get lang() { return lang; }, acceptLang: () => lang === 'ja' ? 'ja' : lang === 'en' ? 'en,ja' : 'zh,ja', onLang: f => langListeners.push(f),
     esc, hint, mark, debounce, busy, toast, km, gmapsPlace, gmapsRoute, db,
     PAGE_URL: location.origin + location.pathname,
     BRAND: window.BRAND_NAME || 'TABIJI'
