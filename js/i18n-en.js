@@ -3,6 +3,11 @@
 // =====================================================================
 window.I18N.en = {
   'brand.sub': 'Japan Travel Map',
+  'mv.car': 'Car', 'mv.transit': 'Public transport', 'mv.walk': 'Walk', 'mv.startAt': 'Start time this day', 'mv.stayFor': 'Stay',
+  'mv.calc': 'Calculating route…', 'mv.est': '~', 'mv.notOpen': '⚠️ May be closed when you arrive', 'mv.move': 'Travel', 'mv.stay': 'Sightseeing', 'mv.end': 'Ends around',
+  'mv.transitNote': 'Public transport times are estimates (including walking and waiting). For exact train and bus times, tap "Navigate this day" to open Google Maps.',
+  'dur.m': '{m} min', 'dur.h': '{h} h', 'dur.hm': '{h} h {m} min',
+
   'nav.explore': 'Explore', 'nav.tours': 'Tours', 'nav.planner': 'My Trip', 'nav.admin': 'Admin',
   'nav.login': 'Log in', 'nav.signup': 'Sign up free', 'nav.logout': 'Log out',
   'home.kicker': 'JAPAN · 9 REGIONS',

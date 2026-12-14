@@ -270,7 +270,7 @@
     });
   }
   function setRoute(lines) {   // lines: [{ pts:[{lat,lng}], color, opacity }]
-    const data = { type: 'FeatureCollection', features: lines.filter(l => l.pts.length > 1).map(l => ({ type: 'Feature', properties: { color: l.color, opacity: l.opacity == null ? 0.9 : l.opacity }, geometry: { type: 'LineString', coordinates: l.pts.map(p => [p.lng, p.lat]) } })) };
+    const data = { type: 'FeatureCollection', features: lines.filter(l => (l.coords || l.pts).length > 1).map(l => ({ type: 'Feature', properties: { color: l.color, opacity: l.opacity == null ? 0.9 : l.opacity }, geometry: { type: 'LineString', coordinates: l.coords || l.pts.map(p => [p.lng, p.lat]) } })) };
     if (!mapReady) { pendingRoute = lines; return; }
     map.getSource('route').setData(data);
   }
@@ -685,9 +685,13 @@
     $('dayTabs').querySelectorAll('[data-day]').forEach(b => b.onclick = () => { curDay = +b.dataset.day; viewPlanner(); });
     $('addDay').onclick = () => { trip.days.push([]); curDay = trip.days.length - 1; trip.dirty = true; saveDraft(); viewPlanner(); };
     const items = planPoints(curDay);
-    $('planList').innerHTML = items.length ? items.map((s, i) => '<li style="--c:' + DAY_COLORS[curDay % DAY_COLORS.length] + '"><span class="tlDot">' + (i + 1) + '</span>' +
-      '<div class="pBody"><b data-fly="' + i + '">' + esc(L(s.name)) + '</b><small>' + t('type.' + (s.type || 'custom')) + (i ? ' · ' + km(items[i - 1], s).toFixed(1) + 'km' : '') + '</small>' +
-      '<small class="pHours" id="ph-' + i + '">' + planHoursText(s, dayDate(curDay)) + '</small></div>' +
+    renderMoveBar();
+    $('planList').innerHTML = items.length ? items.map((s, i) => (i ? '<li class="legRow" id="leg-' + i + '"><span class="legLine"></span><span class="legTxt">' + t('mv.calc') + '</span></li>' : '') +
+      '<li style="--c:' + DAY_COLORS[curDay % DAY_COLORS.length] + '"><span class="tlDot">' + (i + 1) + '</span>' +
+      '<div class="pBody"><b data-fly="' + i + '">' + esc(L(s.name)) + '</b><small>' + t('type.' + (s.type || 'custom')) + '</small>' +
+      '<small class="pTime" id="pt-' + i + '"></small>' +
+      '<small class="pHours" id="ph-' + i + '">' + planHoursText(s, dayDate(curDay)) + '</small>' +
+      '<label class="stayRow">' + t('mv.stayFor') + ' <select data-stay="' + i + '">' + STAY_OPTS.map(m => '<option value="' + m + '"' + (m === stayOf(s) ? ' selected' : '') + '>' + fmtDur(m) + '</option>').join('') + '</select></label></div>' +
       '<div class="pBtns"><button class="mini" data-up="' + i + '" ' + (i ? '' : 'disabled') + '>▲</button><button class="mini" data-down="' + i + '" ' + (i < items.length - 1 ? '' : 'disabled') + '>▼</button>' +
       '<button class="mini" data-near="' + i + '">📍</button><button class="mini danger" data-del="' + i + '">✕ ' + t('plan.cancel') + '</button></div></li>').join('')
       : '<p class="empty">' + t('plan.empty') + '</p>';
@@ -698,8 +702,10 @@
     list.querySelectorAll('[data-del]').forEach(b => b.onclick = () => removeStop(curDay, +b.dataset.del));
     list.querySelectorAll('[data-near]').forEach(b => b.onclick = () => { const s = items[+b.dataset.near]; go('nearby', { name: s.name, lat: s.lat, lng: s.lng }); });
     list.querySelectorAll('[data-fly]').forEach(b => b.onclick = () => { const s = items[+b.dataset.fly]; map.flyTo({ center: [s.lng, s.lat], zoom: 15, padding: pad() }); });
-    let dist = 0; items.forEach((s, i) => { if (i) dist += km(items[i - 1], s); });
-    $('planMeta').textContent = items.length > 1 ? t('plan.distance', { km: dist.toFixed(1) }) : '';
+    list.querySelectorAll('[data-stay]').forEach(sel => sel.onchange = () => { items[+sel.dataset.stay].stay = +sel.value; trip.dirty = true; saveDraft(); renderTimes(curDay); });
+    $('planMeta').textContent = '';
+    renderTimes(curDay);
+    computeDay(curDay);
     $('removeDay').classList.toggle('hidden', trip.days.length < 2);
     hint($('planMsg'), '');
     renderSaved();
@@ -892,7 +898,8 @@
         e.style.setProperty('--c', color); e.title = L(s.name);
         addMarker('plan', e, s.lng, s.lat);
       });
-      lines.push({ pts: d, color, opacity: hi < 0 || di === hi ? 0.95 : 0.3 });
+      const geom = days === trip.days && dayGeom[di] && dayGeom[di].n === d.length ? dayGeom[di].coords : null;
+      lines.push({ pts: d, coords: geom, color, opacity: hi < 0 || di === hi ? 0.95 : 0.3 });
     });
     setRoute(lines);
     const pts = days.flat(); if (fitIt && pts.length) fitPoints(pts, 14);
@@ -915,10 +922,12 @@
     trip.days.forEach((d, di) => {
       if (!d.length) return;
       lines.push(''); lines.push('■ ' + t('common.day', { n: di + 1 }) + (dayDate(di) ? ' ' + fmtDate(dayDate(di)) : ''));
+      const sc = lastSchedule[di] && lastSchedule[di].sched.length === d.length ? lastSchedule[di].sched : null;
       d.forEach((s, i) => {
+        if (sc && i && sc[i].leg) lines.push('   ↓ ' + sc[i].leg);
         let h = '';
         if (s.oh) { const p = Hours.parse(s.oh); const date = dayDate(di) || new Date(); const ts = p && p.rules ? Hours.forDay(p, date.getDay()) : null; if (ts) h = ts.length ? '（' + Hours.fmtTimes(ts) + '）' : '（' + t('hours.closedShort') + '）'; }
-        lines.push((i + 1) + '. ' + L(s.name) + h + '  ' + gmapsPlace(s));
+        lines.push((i + 1) + '. ' + (sc ? hhmm(sc[i].arr) + ' ' : '') + L(s.name) + h + '  ' + gmapsPlace(s));
       });
     });
     return lines.join('\n');
@@ -967,6 +976,97 @@
     } catch (e) { return false; }
   }
 
+
+  // ================= 交通时间 & 时间表 =================
+  const STAY_DEF = { sight: 90, food: 60, shop: 60, custom: 60, stay: 0, start: 0 };
+  const STAY_OPTS = [0, 15, 30, 45, 60, 90, 120, 150, 180, 240];
+  const stayOf = s => s.stay != null ? s.stay : (STAY_DEF[s.type || 'custom'] ?? 60);
+  const modeOf = di => (trip.modes && trip.modes[di]) || 'transit';
+  const startOf = di => (trip.times && trip.times[di]) || '09:00';
+  const dayGeom = {};          // 当天道路路线（画在地图上）
+  const lastSchedule = {};     // 最近一次算出的时间表（分享时用）
+  function fmtDur(m) {
+    m = Math.round(m);
+    if (m < 60) return t('dur.m', { m });
+    const h = Math.floor(m / 60), r = m % 60;
+    return r ? t('dur.hm', { h, m: r }) : t('dur.h', { h });
+  }
+  const hhmm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(Math.round(m) % 60).padStart(2, '0');
+  const routeCache = {};
+  async function osrm(profile, items) {
+    const pts = items.map(p => (+p.lng).toFixed(5) + ',' + (+p.lat).toFixed(5)).join(';');
+    const key = profile + pts;
+    if (routeCache[key]) return routeCache[key];
+    const url = profile === 'foot'
+      ? 'https://routing.openstreetmap.de/routed-foot/route/v1/foot/' + pts + '?overview=full&geometries=geojson'
+      : 'https://routing.openstreetmap.de/routed-car/route/v1/driving/' + pts + '?overview=full&geometries=geojson';
+    const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const res = await fetch(url, { signal: ctrl.signal }); const j = await res.json();
+      if (j.code !== 'Ok' || !j.routes || !j.routes.length) return null;
+      const r = j.routes[0];
+      return (routeCache[key] = { legs: r.legs.map(l => ({ min: l.duration / 60, km: l.distance / 1000 })), coords: r.geometry.coordinates });
+    } catch (e) { return null; } finally { clearTimeout(timer); }
+  }
+  // 每一段路的三种交通时间（开车、公共交通估算、步行）
+  function legTimes(di, i, car, foot) {
+    const items = trip.days[di], a = items[i - 1], b = items[i];
+    const straight = km(a, b);
+    const c = car && car.legs[i - 1] ? car.legs[i - 1] : { min: straight * 1.3 / 30 * 60 + 3, km: straight * 1.3, est: true };
+    const f = foot && foot.legs[i - 1] ? foot.legs[i - 1] : { min: straight * 1.25 / 4.5 * 60, km: straight * 1.25, est: true };
+    // 公共交通：近的直接走路；远的按"步行+等车 10 分钟 + 平均时速约 22 公里"估算
+    const tr = f.km <= 1.2 ? { min: f.min, walk: true } : { min: Math.max(10, Math.round((10 + c.km / 22 * 60) / 5) * 5), est: true };
+    return { car: c, transit: tr, walk: f };
+  }
+  const routeData = {};
+  async function computeDay(di) {
+    const items = trip.days[di]; if (!items || items.length < 2) return;
+    const sig = items.map(p => p.lat + ',' + p.lng).join(';');
+    const [car, foot] = await Promise.all([osrm('car', items), osrm('foot', items)]);
+    routeData[di] = { sig, car, foot };
+    if (di === curDay && !$('v-planner').classList.contains('hidden')) { renderTimes(di); drawPlanOnMap(false); }
+  }
+  function renderTimes(di) {
+    const items = trip.days[di] || []; const mode = modeOf(di);
+    const sig = items.map(p => p.lat + ',' + p.lng).join(';');
+    const rd = routeData[di] && routeData[di].sig === sig ? routeData[di] : null;
+    const date = dayDate(di);
+    let tnow = (() => { const [h, m] = startOf(di).split(':').map(Number); return h * 60 + (m || 0); })();
+    let move = 0, stayT = 0; const sched = [];
+    items.forEach((s, i) => {
+      let legTxt = '', legShort = '';
+      if (i) {
+        const L3 = legTimes(di, i, rd && rd.car, rd && rd.foot);
+        const pick = mode === 'car' ? L3.car : mode === 'walk' ? L3.walk : L3.transit;
+        move += pick.min; tnow += pick.min;
+        const part = (k, icon, v) => '<span class="' + (k === mode ? 'on' : '') + '">' + icon + ' ' + (v.est && k !== 'transit' && !rd ? '≈' : '') + (k === 'transit' && v.est ? t('mv.est') : '') + fmtDur(v.min) + (k !== 'transit' ? ' · ' + v.km.toFixed(1) + 'km' : '') + '</span>';
+        legTxt = part('car', '🚗', L3.car) + part('transit', L3.transit.walk ? '🚶' : '🚌', L3.transit) + part('walk', '🚶', L3.walk);
+        legShort = (mode === 'car' ? '🚗 ' : mode === 'walk' || L3.transit.walk ? '🚶 ' : '🚌 ' + t('mv.est')) + fmtDur(pick.min);
+        const e = $('leg-' + i); if (e && di === curDay) e.querySelector('.legTxt').innerHTML = legTxt + (rd ? '' : ' <i class="muted">' + t('mv.calc') + '</i>');
+      }
+      const arr = tnow, st = stayOf(s); stayT += st; tnow += st;
+      let warn = '';
+      if (s.oh) { const p = Hours.parse(s.oh); if (p && p.rules) { const ts = Hours.forDay(p, (date || new Date()).getDay()); if (ts && !ts.some(([a, b]) => arr >= a && arr < b)) warn = ' <b class="warn">' + t('mv.notOpen') + '</b>'; } }
+      const pe = $('pt-' + i);
+      if (pe && di === curDay) pe.innerHTML = '🕘 ' + hhmm(arr) + (st ? '–' + hhmm(arr + st) : '') + warn;
+      sched.push({ arr, dep: arr + st, leg: legShort });
+    });
+    lastSchedule[di] = { sched, mode, start: startOf(di) };
+    if (rd) { const r = mode === 'walk' ? (rd.foot || rd.car) : (rd.car || rd.foot); dayGeom[di] = { n: items.length, coords: r ? r.coords : null }; }
+    if (di === curDay && items.length) {
+      $('planMeta').innerHTML = items.length > 1
+        ? '<div class="daySum"><span>🚦 ' + t('mv.move') + ' <b>' + fmtDur(move) + '</b></span><span>📍 ' + t('mv.stay') + ' <b>' + fmtDur(stayT) + '</b></span><span>🏁 ' + t('mv.end') + ' <b>' + hhmm(tnow) + '</b></span></div>' +
+          (mode === 'transit' ? '<small class="muted">' + t('mv.transitNote') + '</small>' : '')
+        : '';
+    }
+  }
+  function renderMoveBar() {
+    const mode = modeOf(curDay);
+    $('moveBar').innerHTML = '<div class="segTabs three">' + [['car', '🚗'], ['transit', '🚌'], ['walk', '🚶']].map(([k, ic]) => '<button data-mv="' + k + '" class="' + (k === mode ? 'on' : '') + '">' + ic + ' ' + t('mv.' + k) + '</button>').join('') + '</div>' +
+      '<label class="dateRow">' + t('mv.startAt') + ' <input type="time" id="dayStart" value="' + startOf(curDay) + '"></label>';
+    $('moveBar').querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { trip.modes = trip.modes || []; trip.modes[curDay] = b.dataset.mv; trip.dirty = true; saveDraft(); renderMoveBar(); renderTimes(curDay); drawPlanOnMap(false); });
+    $('dayStart').onchange = () => { trip.times = trip.times || []; trip.times[curDay] = $('dayStart').value || '09:00'; trip.dirty = true; saveDraft(); renderTimes(curDay); };
+  }
   // ================= 日期 & 营业时间 =================
   function dayDate(i) {
     if (!trip.startDate) return null;

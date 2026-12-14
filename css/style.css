@@ -410,3 +410,21 @@ body.chaining #map canvas { cursor: copy !important; }
 
 .mapLegend > .lgAll { background: var(--ink); color: #fff; border-color: var(--ink); text-decoration: none !important; opacity: 1 !important; }
 .mapLegend > .lgAll:hover { background: var(--red); border-color: var(--red); }
+
+/* ---------------- 交通时间 ---------------- */
+.moveBar { margin: 6px 0 4px; }
+.segTabs.three { grid-template-columns: 1fr 1fr 1fr; margin: 0 0 10px; }
+.segTabs.three button { font-size: 13px; padding: 8px 4px; }
+.moveBar .dateRow { margin: 0 0 6px; }
+.moveBar input[type=time] { border: 1.5px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 14px; background: #fff; }
+.planList li.legRow { background: none; box-shadow: none; padding: 0 6px 0 22px; margin: -2px 0 4px; gap: 8px; align-items: stretch; }
+.legLine { width: 2px; flex: none; background: repeating-linear-gradient(var(--sub) 0 3px, transparent 3px 6px); opacity: .4; }
+.legTxt { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--sub); padding: 4px 0; }
+.legTxt span.on { color: var(--ink); font-weight: 800; background: #fff; border-radius: 8px; padding: 1px 7px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.pTime { display: block; color: var(--ink); font-weight: 700; }
+.pTime .warn { color: var(--err); font-weight: 700; }
+.stayRow { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--sub); margin-top: 3px; }
+.stayRow select { font-size: 11px; padding: 1px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.daySum { display: flex; flex-wrap: wrap; gap: 6px 14px; background: #fff; border-radius: 12px; padding: 10px 12px; font-size: 13px; color: var(--sub); box-shadow: 0 1px 3px rgba(0,0,0,.05); margin-bottom: 6px; }
+.daySum b { color: var(--ink); }
+.planMeta .muted { color: var(--sub); font-size: 11px; line-height: 1.5; display: block; }
