@@ -3,6 +3,8 @@
 // =====================================================================
 window.I18N.en = {
   'brand.sub': 'Japan Travel Map',
+  'rand.addNow': '+ Add to trip', 'rand.mustInclude': '✓ This place will always be included in the random trip',
+
   'rand.orRegion': 'Or pick from a region:', 'rand.pickCity': 'Choose a city:', 'rand.anyCity': 'Surprise me',
 
   'mv.flight': 'Flight', 'mv.ferry': 'Ferry', 'mv.custom': 'Edit time', 'mv.customTag': 'set manually', 'mv.reset': 'Back to auto', 'mv.minUnit': 'min',

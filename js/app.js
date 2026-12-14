@@ -758,8 +758,12 @@
     box.className = 'picker';
     const render = () => {
       if (value) {
-        box.innerHTML = '<div class="picked"><span>📍</span><b>' + esc(L(value.name)) + '</b><button class="mini" data-x>✕</button></div>';
+        box.innerHTML = '<div class="picked"><span>📍</span><b>' + esc(L(value.name)) + '</b>' +
+          (opts.addable && value.kind !== 'city' ? '<button class="mini addNow" data-add>' + t('rand.addNow') + '</button>' : '') + '<button class="mini" data-x>✕</button></div>' +
+          (opts.addable && value.kind !== 'city' ? '<small class="hint ok">' + t('rand.mustInclude') + '</small>' : '');
         box.querySelector('[data-x]').onclick = () => { value = null; render(); opts.onChange && opts.onChange(null); };
+        const ad = box.querySelector('[data-add]');
+        if (ad) ad.onclick = () => addToPlan({ name: value.name, lat: value.lat, lng: value.lng, type: 'sight' }, true);
         return;
       }
       box.innerHTML = '<div class="pickRow"><input placeholder="' + esc(t('rand.search')) + '">' +
@@ -798,7 +802,7 @@
     if (!rp.built) {
       rp.built = true;
       rp.startP = placePicker($('rpStart'), { geo: true });
-      rp.destP = placePicker($('rpDest'), { geo: true, onChange: v => { if (v) map.flyTo({ center: [v.lng, v.lat], zoom: 11, padding: pad() }); } });
+      rp.destP = placePicker($('rpDest'), { geo: true, addable: true, onChange: v => { if (v) map.flyTo({ center: [v.lng, v.lat], zoom: 11, padding: pad() }); } });
       rp.stayP = placePicker($('rpStay'), { geo: false });
       $('rpDays').innerHTML = [1, 2, 3, 4, 5, 6, 7].map(n => '<option value="' + n + '">' + n + '</option>').join('');
       $('rpPer').innerHTML = [2, 3, 4, 5, 6].map(n => '<option value="' + n + '"' + (n === 4 ? ' selected' : '') + '>' + n + '</option>').join('');
@@ -826,7 +830,7 @@
       const cities = regionById(rp.region).cities || [];
       const c = b.dataset.rc === 'rand' ? cities[Math.floor(Math.random() * cities.length)] : cities[+b.dataset.rc];
       if (!c) return;
-      rp.destP.set({ name: { zh: c.zh, ja: c.ja, en: c.en }, lat: c.c[1], lng: c.c[0] });
+      rp.destP.set({ name: { zh: c.zh, ja: c.ja, en: c.en }, lat: c.c[1], lng: c.c[0], kind: 'city' });
       box.querySelectorAll('[data-rc]').forEach(x => x.classList.toggle('on', x === b || (b.dataset.rc === 'rand' && false)));
     });
   }
@@ -864,7 +868,10 @@
     let cands = [];
     for (const r of [8, 15, 30, 60]) { cands = candidatesNear(dest, r); if (cands.length >= need * 1.6) break; }
     if (!cands.length) { hint($('rpMsg'), t('rand.noSpots'), 'err'); return null; }
-    const pool = weightedPick(cands, Math.min(cands.length, need));
+    // 搜索选的具体地点（不是城市按钮）一定会排进行程
+    const must = dest.kind !== 'city' ? { name: dest.name, lat: dest.lat, lng: dest.lng, type: 'sight', w: 99 } : null;
+    if (must) cands = cands.filter(x => km(x, must) > 0.15 && L(x.name) !== L(must.name));
+    const pool = (must ? [must] : []).concat(weightedPick(cands, Math.min(cands.length, need - (must ? 1 : 0))));
     const result = [];
     for (let d = 0; d < days && pool.length; d++) {
       const day = [];
